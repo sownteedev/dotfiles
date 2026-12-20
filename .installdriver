@@ -2,9 +2,10 @@
 
 # WARNING: THIS IS MY PERSONAL SCRIPT WHEN I REINSTALL ARCH, IT MAY NOT WORK FOR YOU!
 
-# Fail fast and reduce word-splitting issues
-set -euo pipefail
-IFS=$'\n\t'
+if [ -z "${BASH_VERSION:-}" ]; then
+    printf '%s\n' 'Run this script with Bash, not sh or zsh.' >&2
+    return 1 2>/dev/null || exit 1
+fi
 
 # Output helpers
 GREEN='\033[0;32m'
@@ -32,6 +33,21 @@ retry() {
         sleep "$delay_seconds"
         attempt=$((attempt + 1))
     done
+}
+
+configure_weekly_trim() {
+    red_echo "[*] Enabling weekly filesystem TRIM ..."
+    if ! sudo systemctl enable --now fstrim.timer; then
+        red_echo "[!] Failed to enable fstrim.timer."
+        return 1
+    fi
+    if ! systemctl is-enabled --quiet fstrim.timer \
+        || ! systemctl is-active --quiet fstrim.timer; then
+        red_echo "[!] fstrim.timer must be both enabled and active."
+        return 1
+    fi
+    systemctl list-timers --all --no-pager fstrim.timer || return 1
+    green_echo "[*] Weekly TRIM is enabled and active; its schedule is shown above."
 }
 
 has_display_gpu_vendor() {
@@ -133,6 +149,111 @@ install_nautilus_taildrop() {
     green_echo "[*] Nautilus Taildrop installed."
 }
 
+sign_secure_boot() {
+    local kernel
+    sudo sbctl sign -s /boot/EFI/GRUB/grubx64.efi || return 1
+    sudo sbctl sign -s /boot/EFI/BOOT/BOOTX64.EFI || return 1
+    for kernel in /boot/vmlinuz-*; do
+        if [ -f "$kernel" ]; then
+            sudo sbctl sign -s "$kernel" || return 1
+        fi
+    done
+    green_echo "[*] GRUB and kernel images signed."
+}
+
+repair_grub_secure_boot() {
+    local tool boot_uuid key kernel status setup_mode backup_dir backup_file signatures
+    local -a boot_images=(/boot/EFI/GRUB/grubx64.efi /boot/EFI/BOOT/BOOTX64.EFI)
+
+    for tool in grub-install grub-mkconfig grub-script-check sbctl jq; do
+        if ! command -v "$tool" >/dev/null 2>&1; then
+            red_echo "[!] Required command is missing: $tool"
+            return 1
+        fi
+    done
+    boot_uuid=$(findmnt --fstab --evaluate --mountpoint /boot -n -o UUID) || boot_uuid=""
+    if [ -z "$boot_uuid" ] \
+        || [ "$(findmnt --mountpoint /boot -n -o UUID)" != "$boot_uuid" ] \
+        || [ "$(findmnt --mountpoint /boot -n -o FSTYPE)" != "vfat" ] \
+        || ! mountpoint -q /sys/firmware/efi/efivars; then
+        red_echo "[!] Run inside the installed Arch system (or arch-chroot), in UEFI mode."
+        red_echo "[!] Mount the EFI partition from its fstab at /boot before repairing."
+        return 1
+    fi
+    for key in PK/PK.key PK/PK.pem KEK/KEK.key KEK/KEK.pem db/db.key db/db.pem; do
+        if ! sudo test -f "/var/lib/sbctl/keys/$key"; then
+            red_echo "[!] Missing $key; restore the existing sbctl keys. No new keys will be created."
+            return 1
+        fi
+    done
+    for kernel in /boot/vmlinuz-*; do
+        if [ -f "$kernel" ]; then
+            boot_images+=("$kernel")
+        fi
+    done
+    if [ "${#boot_images[@]}" -eq 2 ]; then
+        red_echo "[!] No kernels found in /boot; refusing to replace GRUB."
+        return 1
+    fi
+    status=$(sudo sbctl status --json) || return 1
+    setup_mode=$(jq -er '.setup_mode | select(type == "boolean") | tostring' <<< "$status") || return 1
+
+    sudo mkdir -p /var/backups || return 1
+    backup_dir=$(sudo mktemp -d /var/backups/grub-repair.XXXXXXXX) || return 1
+    blue_echo "[*] Boot repair backup: $backup_dir"
+    sudo tar --one-file-system -cpf "$backup_dir/boot.tar" -C /boot . || return 1
+    for backup_file in /var/lib/sbctl/files.json /sys/firmware/efi/efivars/{PK,KEK,db,dbx}-*; do
+        if sudo test -f "$backup_file"; then
+            sudo cp -- "$backup_file" "$backup_dir/" || return 1
+        fi
+    done
+
+    sudo grub-install --target=x86_64-efi --efi-directory=/boot --boot-directory=/boot \
+        --bootloader-id=GRUB --modules="tpm" --disable-shim-lock --no-nvram || return 1
+    sudo grub-install --target=x86_64-efi --efi-directory=/boot --boot-directory=/boot \
+        --bootloader-id=GRUB --modules="tpm" --disable-shim-lock --removable --no-nvram || return 1
+    sudo grub-mkconfig -o "$backup_dir/grub.cfg" || return 1
+    sudo grub-script-check "$backup_dir/grub.cfg" || return 1
+    sign_secure_boot || return 1
+    signatures=$(sudo sbctl verify "${boot_images[@]}" --json) || return 1
+    if ! jq -e --argjson count "${#boot_images[@]}" \
+        'type == "array" and length == $count and all(.[]; .is_signed == 1)' \
+        <<< "$signatures" >/dev/null; then
+        red_echo "[!] Signature verification failed; firmware keys were not changed."
+        return 1
+    fi
+    sudo cp -- "$backup_dir/grub.cfg" /boot/grub/grub.cfg || return 1
+
+    if [ "$setup_mode" = "true" ]; then
+        sudo sbctl enroll-keys --append -m --ignore-immutable || return 1
+    else
+        blue_echo "[*] Not in Setup Mode; leaving enrolled firmware keys unchanged."
+        blue_echo "[*] If BIOS restored factory keys, signing alone does not restore trust in your key."
+    fi
+    sudo sbctl status || return 1
+    green_echo "[*] GRUB rebuilt and signatures checked. Backup: $backup_dir"
+    blue_echo "[*] Boot entries/order were preserved. Check firmware boot/Secure Boot settings; no reboot was performed."
+}
+
+if [[ "${BASH_SOURCE[0]:-$0}" != "$0" ]]; then
+    return 0
+fi
+
+# Fail fast and reduce word-splitting issues
+set -euo pipefail
+IFS=$'\n\t'
+
+if [ "$#" -gt 0 ]; then
+    if [ "$#" -eq 1 ]; then
+        case "$1" in
+            --secure-boot) sign_secure_boot; exit ;;
+            --repair-boot) repair_grub_secure_boot; exit ;;
+        esac
+    fi
+    printf 'Usage: bash %s [--secure-boot | --repair-boot]\n' "$0" >&2
+    exit 2
+fi
+
 # Authenticate once, then keep the sudo timestamp alive while the installer runs.
 red_echo "[*] Authenticating sudo ..."
 sudo -v
@@ -147,6 +268,7 @@ trap 'kill "$SUDO_KEEPALIVE_PID" 2>/dev/null || true; sudo -k' EXIT
 
 # Update
 retry sudo pacman -Syu --noconfirm
+configure_weekly_trim
 sleep 3 && clear
 
 # Git
@@ -351,10 +473,10 @@ if has_display_gpu_vendor "0x10de"; then
     sudo sed -i 's/loglevel=3 quiet/quiet nvidia-drm.modeset=1 nvidia-drm.fbdev=1/' /etc/default/grub
 else
     blue_echo "[*] No NVIDIA GPU detected; skipping NVIDIA packages and boot parameters."
-    niri_environment_file="$HOME/Dotfiles/dotf/.config/niri/include/environment.kdl"
-    if [ -f "$niri_environment_file" ]; then
-        sed -i -E '/^[[:space:]]*(GBM_BACKEND|__NV_PRIME_RENDER_OFFLOAD|LIBVA_DRIVER_NAME|__GLX_VENDOR_LIBRARY_NAME)[[:space:]]/ s|^([[:space:]]*)|\1// |' "$niri_environment_file"
-        blue_echo "[*] Disabled NVIDIA-only Niri environment variables."
+    umbriel_environment_file="$HOME/Dotfiles/dotf/.config/umbriel/include/environment.toml"
+    if [ -f "$umbriel_environment_file" ]; then
+        sed -i -E '/^[[:space:]]*(GBM_BACKEND|__NV_PRIME_RENDER_OFFLOAD|LIBVA_DRIVER_NAME|__GLX_VENDOR_LIBRARY_NAME)[[:space:]]*=/ s|^([[:space:]]*)|\1# |' "$umbriel_environment_file"
+        blue_echo "[*] Disabled NVIDIA-only Umbriel environment variables."
     fi
 fi
 
@@ -383,16 +505,10 @@ sudo grub-install --target=x86_64-efi --efi-directory=/boot \
 sudo grub-mkconfig -o /boot/grub/grub.cfg
 
 # Create keys and sign Secure Boot
-if [[ ! -f /var/lib/sbctl/keys/db/db.key ]]; then
+if ! sudo test -f /var/lib/sbctl/keys/db/db.key; then
     sudo sbctl create-keys
 fi
-sudo sbctl sign -s /boot/EFI/GRUB/grubx64.efi
-sudo sbctl sign -s /boot/EFI/BOOT/BOOTX64.EFI
-for k in /boot/vmlinuz-*; do
-    if [ -f "$k" ]; then
-        sudo sbctl sign -s "$k"
-    fi
-done
+sign_secure_boot
 
 # Key enrollment is only accepted while the firmware is in Setup Mode.
 # Treat enrollment as optional here so firmware-specific failures do not stop
@@ -404,14 +520,14 @@ SECURE_BOOT_ENABLED=""
 if ! mountpoint -q /sys/firmware/efi/efivars; then
     red_echo "[!] EFI variables are unavailable; skipping Secure Boot key enrollment."
     blue_echo "[*] Boot in UEFI mode and make sure efivarfs is mounted before enrolling keys."
-elif [ ! -f /var/lib/sbctl/keys/PK/PK.key ] \
-    || [ ! -f /var/lib/sbctl/keys/PK/PK.pem ] \
-    || [ ! -f /var/lib/sbctl/keys/KEK/KEK.key ] \
-    || [ ! -f /var/lib/sbctl/keys/KEK/KEK.pem ] \
-    || [ ! -f /var/lib/sbctl/keys/db/db.key ] \
-    || [ ! -f /var/lib/sbctl/keys/db/db.pem ]; then
+elif ! sudo test -f /var/lib/sbctl/keys/PK/PK.key \
+    || ! sudo test -f /var/lib/sbctl/keys/PK/PK.pem \
+    || ! sudo test -f /var/lib/sbctl/keys/KEK/KEK.key \
+    || ! sudo test -f /var/lib/sbctl/keys/KEK/KEK.pem \
+    || ! sudo test -f /var/lib/sbctl/keys/db/db.key \
+    || ! sudo test -f /var/lib/sbctl/keys/db/db.pem; then
     red_echo "[!] Secure Boot key set is incomplete; skipping enrollment."
-elif ! SECURE_BOOT_STATUS="$(sbctl status --json 2>/dev/null)"; then
+elif ! SECURE_BOOT_STATUS="$(sudo sbctl status --json 2>/dev/null)"; then
     red_echo "[!] Unable to read the Secure Boot firmware state; skipping enrollment."
 elif ! SECURE_BOOT_SETUP_MODE="$(jq -r '.setup_mode | tostring' <<< "$SECURE_BOOT_STATUS" 2>/dev/null)" \
     || ! SECURE_BOOT_ENABLED="$(jq -r '.secure_boot | tostring' <<< "$SECURE_BOOT_STATUS" 2>/dev/null)" \
@@ -423,7 +539,7 @@ elif [ "$SECURE_BOOT_SETUP_MODE" != "true" ]; then
         green_echo "[*] Secure Boot is already enabled and Setup Mode is disabled; skipping key enrollment."
     else
         red_echo "[!] Firmware is not in Setup Mode; skipping Secure Boot key enrollment."
-        blue_echo "[*] Clear the Secure Boot keys (at least PK) in UEFI firmware, then rerun this step."
+        blue_echo "[*] Check Secure Boot Enable in UEFI firmware; preserve existing enrolled keys."
     fi
 elif sudo sbctl enroll-keys -m --ignore-immutable; then
     green_echo "[*] Secure Boot keys enrolled successfully."

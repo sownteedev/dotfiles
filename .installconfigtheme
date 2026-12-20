@@ -111,13 +111,13 @@ has_display_gpu_vendor() {
 # SownteeShell runtime and optional features
 install_shell_runtime() {
     local -a packages=(
-        niri xwayland-satellite quickshell qt6-connectivity qt6-multimedia qt6-positioning
+        umbriel-git xorg-xwayland quickshell qt6-connectivity qt6-multimedia qt6-positioning
         qt6-avif-image-plugin qt6-5compat qt6-imageformats geoclue
         libnotify inotify-tools libcanberra cava cliphist
-        python-gobject python-yaml xdg-desktop-portal-gnome xdg-desktop-portal xdg-desktop-portal-gtk
-        slurp wl-clipboard wl-mirror wtype hyprpicker gpu-screen-recorder ffmpeg imagemagick zbar
+        python-gobject xdg-desktop-portal-umbriel-git xdg-desktop-portal xdg-desktop-portal-gtk
+        grim slurp wayfreeze wl-clipboard wl-mirror wtype hyprpicker gpu-screen-recorder ffmpeg imagemagick zbar
         mesa libva-utils
-        jq pciutils ddcutil matugen-bin rustup
+        jq pciutils ddcutil matugen-bin rustup v4l-utils gnome-keyring upower
     )
     if has_display_gpu_vendor "0x8086"; then
         packages+=(intel-media-driver libva-intel-driver)
@@ -148,10 +148,12 @@ install_shell_daemons() {
     local source=""
     local unit_source="$backend_root/systemd/user"
     local unit_dir="$HOME/.config/systemd/user"
+    local display_dropin="umbriel.service.d/50-sownteeshell.conf"
     local -a units=(sownteeshell-core.service sownteeshell-calendar.service)
 
     for source in "$core_manifest" "$calendar_manifest" "$cli_source" \
         "$unit_source/${units[0]}" "$unit_source/${units[1]}" \
+        "$unit_source/$display_dropin" \
         "$applications_source/sownteeshell-settings.desktop" \
         "$applications_source/sownteeshell-calendar.desktop"; do
         if [ ! -f "$source" ]; then
@@ -166,6 +168,7 @@ install_shell_daemons() {
         printf '[dry-run] install SownteeShell CLI at %q\n' "$cli_target"
         printf '[dry-run] install SownteeShell desktop entries under %q\n' "$applications_target"
         printf '[dry-run] install and enable user units under %q\n' "$unit_dir"
+        printf '[dry-run] enable native Umbriel display previews via %q at next login\n' "$unit_dir/$display_dropin"
         return 0
     fi
 
@@ -179,9 +182,9 @@ install_shell_daemons() {
 
     CARGO_TARGET_DIR="$core_target" cargo build --release --locked --manifest-path "$core_manifest"
     CARGO_TARGET_DIR="$calendar_target" cargo build --release --locked --manifest-path "$calendar_manifest"
-    install -Dm755 "$core_binary" "$binary_dir/sownteeshell-core"
-    install -Dm755 "$calendar_binary" "$binary_dir/sownteeshell-calendar-daemon"
-    install -Dm755 "$cli_source" "$cli_target"
+    safe_copy "$core_binary" "$binary_dir/sownteeshell-core" 0755
+    safe_copy "$calendar_binary" "$binary_dir/sownteeshell-calendar-daemon" 0755
+    safe_copy "$cli_source" "$cli_target" 0755
     install -Dm644 "$applications_source/sownteeshell-settings.desktop" "$applications_target/sownteeshell-settings.desktop"
     install -Dm644 "$applications_source/sownteeshell-calendar.desktop" "$applications_target/sownteeshell-calendar.desktop"
     for icon_name in sownteeshell-settings.svg sownteeshell-calendar.svg sownteeshell-connect.svg; do
@@ -191,6 +194,7 @@ install_shell_daemons() {
     done
     safe_copy "$unit_source/${units[0]}" "$unit_dir/${units[0]}"
     safe_copy "$unit_source/${units[1]}" "$unit_dir/${units[1]}"
+    safe_copy "$unit_source/$display_dropin" "$unit_dir/$display_dropin"
 
     systemctl --user enable "${units[@]}"
     if systemctl --user show-environment >/dev/null 2>&1; then
@@ -389,15 +393,22 @@ install_dotfiles() {
 }
 
 install_shell_environment() {
-    red_echo "[*] Installing Niri Wayland environment ..."
+    red_echo "[*] Installing Umbriel Wayland environment ..."
     install_shell_runtime
     run_yay wl-gammarelay-rs swayidle
     run_yay fcitx5 fcitx5-lotus-bin fcitx5-configtool fcitx5-gtk fcitx5-qt
+    if [ "$INSTALLER_DRY_RUN" = "1" ]; then
+        printf '[dry-run] link %q -> %q\n' "$DOTFILES_DIR/.config/umbriel" "${XDG_CONFIG_HOME:-$HOME/.config}/umbriel"
+        printf '[dry-run] install Umbriel user service drop-in for native Display Preview\n'
+        printf '[dry-run] configure Fcitx5, update SownteeShell, build/install Core and Calendar binaries plus CLI, and restart only those user daemons\n'
+        printf '[dry-run] configure application appearance; no files or services changed\n'
+        return 0
+    fi
+    safe_link "$DOTFILES_DIR/.config/umbriel" "${XDG_CONFIG_HOME:-$HOME/.config}/umbriel"
     sudo systemctl enable --now fcitx5-lotus-server@$(whoami).service || (sudo systemd-sysusers && sudo systemctl enable --now fcitx5-lotus-server@$(whoami).service)
     sudo modprobe uinput
     mkdir -p ~/.config/fcitx5/conf
     printf 'Mode="Uinput (Smooth)"\nDoubleSpaceToPeriod=True\nUseLotusIcons=False' > ~/.config/fcitx5/conf/lotus.conf
-    safe_link "$DOTFILES_DIR/.config/niri" "$HOME/.config/niri"
     clear
 
     red_echo "[*] Installing SownteeShell ..."
@@ -513,8 +524,9 @@ install_greetd() {
     local required_command=""
     # Keep the standalone --greetd path self-contained on a fresh installation.
     local -a packages=(
-        greetd cage quickshell qt6-multimedia qt6-5compat qt6-imageformats qt6-avif-image-plugin
-        ffmpeg matugen-bin gnome-keyring niri python upower rsync rustup inter-font ttf-nerd-fonts-symbols
+        greetd cage wlr-randr quickshell qt6-multimedia qt6-5compat qt6-imageformats qt6-avif-image-plugin
+        ffmpeg matugen-bin gnome-keyring umbriel-git xdg-desktop-portal-umbriel-git
+        xdg-desktop-portal xdg-desktop-portal-gtk python upower rsync rustup inter-font ttf-nerd-fonts-symbols
     )
 
     if [ "$(id -u)" -eq 0 ] || [ "$USER" = "root" ]; then
@@ -529,7 +541,7 @@ install_greetd() {
         red_echo "[!] SownteeShell greeter source not found: $greeter_source"
         return 1
     fi
-    if [ ! -f "$greeter_source/qmldir" ] || [ ! -f "$core_manifest" ]; then
+    if [ ! -f "$greeter_source/qmldir" ] || [ ! -f "$greeter_source/greeter-exit.frag.qsb" ] || [ ! -f "$core_manifest" ]; then
         red_echo "[!] SownteeShell greeter source is incomplete: $greeter_source"
         return 1
     fi
@@ -547,6 +559,8 @@ install_greetd() {
         printf '[dry-run] deploy %q to %q with stale files removed\n' "$greeter_source" "$greeter_install_dir"
         printf '[dry-run] configure greetd state under %q for user %q and group greeter\n' "$greeter_theme_dir" "$USER"
         printf '[dry-run] install PAM configuration from %q\n' "$greetd_pam_source"
+        printf '[dry-run] default new greeter settings to Umbriel (start-umbriel); preserve existing saved session choices\n'
+        printf '[dry-run] set greeter eDP-1 to 2560x1600 at 165.019 Hz; keep existing mode if unavailable\n'
         printf '[dry-run] replace display-manager.service with greetd.service\n'
         return 0
     fi
@@ -570,7 +584,7 @@ install_greetd() {
         sudo usermod -aG video greeter
     fi
 
-    for required_command in cage cargo ffmpeg matugen quickshell python3 niri-session systemd-cat; do
+    for required_command in cage cargo ffmpeg matugen quickshell python3 umbriel start-umbriel systemd-cat timeout wlr-randr; do
         if ! command -v "$required_command" >/dev/null 2>&1; then
             red_echo "[!] Required greetd command is missing after installation: $required_command"
             return 1
@@ -601,7 +615,7 @@ install_greetd() {
     sudo find "$greeter_theme_dir" -maxdepth 1 -type f -exec chmod 0640 {} +
     if [ ! -f "$greeter_settings_file" ]; then
         settings_temp=$(mktemp /tmp/sownteeshell-greeter-settings.XXXXXX)
-        printf '%s\n' '{"defaultSession":"niri","rememberLastSession":false}' > "$settings_temp"
+        printf '%s\n' '{"defaultSession":"umbriel","rememberLastSession":false}' > "$settings_temp"
         sudo install -o "$USER" -g greeter -m 0640 "$settings_temp" "$greeter_settings_file"
         rm -f -- "$settings_temp"
     fi
@@ -624,7 +638,7 @@ install_greetd() {
 vt = 1
 
 [default_session]
-command = "env HOME=$greeter_runtime_dir XDG_CACHE_HOME=$greeter_runtime_dir/cache XDG_CONFIG_HOME=$greeter_runtime_dir/config XDG_DATA_HOME=$greeter_runtime_dir/data GREETD_DEFAULT_USER=$USER GREETD_SESSION_NAME=Niri GREETD_THEME_PATH=$greeter_theme_file GREETD_BACKGROUND_PATH=$greeter_background_file GREETD_PROFILE_PATH=$greeter_profile_file GREETD_SETTINGS_PATH=$greeter_settings_file SOWNTEE_CORE_BINARY=$greeter_core_binary systemd-cat --identifier=sownteeshell-greeter cage -d -s -m extend -- quickshell --no-color --path $greeter_install_dir"
+command = "env HOME=$greeter_runtime_dir XDG_CACHE_HOME=$greeter_runtime_dir/cache XDG_CONFIG_HOME=$greeter_runtime_dir/config XDG_DATA_HOME=$greeter_runtime_dir/data GREETD_DEFAULT_USER=$USER GREETD_SESSION_NAME=Umbriel GREETD_THEME_PATH=$greeter_theme_file GREETD_BACKGROUND_PATH=$greeter_background_file GREETD_PROFILE_PATH=$greeter_profile_file GREETD_SETTINGS_PATH=$greeter_settings_file SOWNTEE_CORE_BINARY=$greeter_core_binary systemd-cat --identifier=sownteeshell-greeter cage -d -s -m extend -- sh -c 'timeout 5s wlr-randr --output eDP-1 --mode 2560x1600@165.019Hz || echo Greeter-165Hz-unavailable-keeping-current-mode >&2; exec quickshell --no-color --path $greeter_install_dir'"
 user = "greeter"
 EOF
     if ! python3 -c 'import pathlib, sys, tomllib; tomllib.loads(pathlib.Path(sys.argv[1]).read_text())' "$config_temp"; then
@@ -707,6 +721,34 @@ patch_wayland_flags() {
     # done
 }
 
+patch_craft_wayland_flags() {
+    local target_dir="$HOME/.local/share/applications"
+    local app desktop target variable
+
+    for app in wordcraft deckcraft; do
+        desktop="/usr/share/applications/ai.storyteller.$app.desktop"
+        target="$target_dir/ai.storyteller.$app.desktop"
+        variable="${app^^}_WAYLAND"
+
+        if [ ! -f "$desktop" ]; then
+            blue_echo "[*] Skipping $app: desktop entry not installed."
+            continue
+        fi
+        if [ "$INSTALLER_DRY_RUN" = "1" ]; then
+            printf '[dry-run] Copy %s to %s and set %s=1 in Exec lines\n' "$desktop" "$target" "$variable"
+            continue
+        fi
+
+        safe_copy "$desktop" "$target"
+        sed -i -E "/^Exec=/ {
+            s/(^Exec=|[[:blank:]])${variable}=[^[:blank:]]*/\\1${variable}=1/g
+            t
+            s/^Exec=/Exec=env ${variable}=1 /
+        }" "$target"
+        green_echo "[*] Enabled native Wayland for $app in $target."
+    done
+}
+
 configure_blackbox() {
     local -ar keys=(
         cursor-shape
@@ -774,7 +816,8 @@ install_workspace() {
     sleep 3 && clear
 
     red_echo "[*] Installing Other Applications..."
-    run_yay vesktop-bin telegram-desktop-bin onlyoffice-bin brave-bin sunshine-bin
+    run_yay vesktop-bin telegram-desktop-bin brave-bin sunshine-bin craft-launcher-bin zalo-for-linux-bin
+    patch_craft_wayland_flags
 
     local sunshine_unit=""
     if [ -f /usr/lib/systemd/user/app-dev.lizardbyte.app.Sunshine.service ]; then
@@ -808,11 +851,6 @@ install_workspace() {
     # flatpak override --user --env=GTK_IM_MODULE=fcitx com.usebottles.bottles
     # --disable-gpu-compositing --disable-smooth-scrolling
 
-    # Install Zolaaaaaa
-    retry sudo pacman -S --needed --noconfirm lib32-glu lib32-libjpeg-turbo
-    retry yay -S --needed --noconfirm lib32-v4l-utils
-    retry yay -S --needed --noconfirm zalo-for-linux-bin
-
     green_echo "[*] Environment setup complete."
     sleep 3 && clear
 }
@@ -822,23 +860,33 @@ main() {
     local option
 
     if [ "$#" -ne 1 ]; then
-        printf 'Usage: %s {--all|--dots|--env|--shell-deps|--features|--workspace|--greetd|--grub|--waylandflag}\n' "$0" >&2
+        printf 'Usage: %s {--all|--dots|--env|--shell-deps|--features|--workspace|--greetd|--grub|--waylandflag|--craft-wayland}\n' "$0" >&2
         return 2
     fi
     option="$1"
 
     case "$option" in
-        --all|--dots|--env|--shell-deps|--features|--workspace|--greetd|--grub|--waylandflag)
+        --all|--dots|--env|--shell-deps|--features|--workspace|--greetd|--grub|--waylandflag|--craft-wayland)
             ;;
         *)
             red_echo "[!] Unknown option: $option"
-            printf 'Usage: %s {--all|--dots|--env|--shell-deps|--features|--workspace|--greetd|--grub|--waylandflag}\n' "$0" >&2
+            printf 'Usage: %s {--all|--dots|--env|--shell-deps|--features|--workspace|--greetd|--grub|--waylandflag|--craft-wayland}\n' "$0" >&2
             return 2
             ;;
     esac
 
+    if [ "$INSTALLER_DRY_RUN" = "1" ]; then
+        case "$option" in
+            --env|--shell-deps|--features|--greetd|--craft-wayland) ;;
+            *)
+                red_echo "[!] Dry-run is not supported for $option; no actions were performed."
+                return 2
+                ;;
+        esac
+    fi
+
     case "$option:$INSTALLER_DRY_RUN" in
-        --waylandflag:*|--shell-deps:1|--features:1|--greetd:1)
+        --waylandflag:*|--craft-wayland:*|--shell-deps:1|--features:1|--greetd:1|--env:1)
             ;;
         *)
             start_sudo_keepalive
@@ -875,6 +923,9 @@ main() {
             ;;
         --waylandflag)
             patch_wayland_flags
+            ;;
+        --craft-wayland)
+            patch_craft_wayland_flags
             ;;
     esac
 }
