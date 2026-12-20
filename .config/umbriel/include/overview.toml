@@ -1,0 +1,36 @@
+[overview.spread]
+all_workspaces = true
+all_outputs = false
+workspace_strip = true
+
+[overview]
+zoom = 0.45
+workspace_wallpaper = true
+background_blur = true
+scroll_factor_horizontal = 1.0
+scroll_factor_vertical = 1.0
+shortcut_keys = "1234567890"
+shortcuts = true
+close_buttons = true
+titles = false
+right_button_pan = true
+
+[hot_corners.top_left]
+enabled = true
+delay_ms = 200
+action = "overview-toggle"
+
+[hot_corners.bottom_left]
+enabled = false
+delay_ms = 500
+action = "overview-toggle"
+
+[hot_corners.bottom_right]
+enabled = false
+delay_ms = 500
+action = "overview-toggle"
+
+[hot_corners.top_right]
+enabled = true
+delay_ms = 500
+action = "overview-toggle spread"

@@ -1,0 +1,197 @@
+[[window_rule]]
+blur = true
+corner_radius = 15
+
+[[window_rule]]
+match.app_id = '^dev\.noctalia\.[Uu]mbriel[Ss]hare[Pp]icker$'
+default_floating = true
+default_maximize = false
+default_maximize_to_edges = false
+default_fullscreen = false
+default_floating_size_px = { width = 1000, height = 700 }
+default_position = { x = 0, y = 0, anchor = "center" }
+
+[[window_rule]]  
+match.app_id = '^(pavucontrol|neovide|vmware|spotify|meiro|blueman-manager|mpv|org\.gnome\.Calculator|org\.gnome\.Settings|io\.missioncenter\.MissionCenter|org\.gnome\.Nautilus|org\.gnome\.Loupe|org\.gnome\.FileRoller|org\.gnome\.NautilusPreviewer)$'
+default_floating = true
+
+[[window_rule]]  
+match.app_id = '^at\.yrlf\.wl_mirror$'
+match.title = '^SownteeShell Mirror — .+$'
+default_fullscreen = true
+default_maximize_to_edges = true
+default_focused = false
+focus_on_activate = false
+windowed_fullscreen = false
+title_bar = "off"
+corner_radius = 0
+border_width = 0
+shadow = false
+blur = false
+
+[[window_rule]]
+match.title = '^SownteeShell Settings$'
+default_floating = true
+default_floating_size_px = { width = 1240, height = 860 }
+corner_radius = 26
+blur_optimized = false
+title_bar = "off"
+
+[[window_rule]]  
+match.title = '^SownteeShell Calendar$'
+default_floating = true
+default_floating_size = { width = 0.8, height = 0.75 }
+corner_radius = 26
+blur_optimized = false
+title_bar = "off"
+
+[[window_rule]]  
+match.app_id = '^sownteeshell-connect$'
+default_floating = true
+default_floating_size_px = { width = 1040, height = 800 }
+corner_radius = 26
+blur_optimized = false
+title_bar = "off"
+
+[[window_rule]]  
+match.title = '^SownteeShell Screenshot Editor$'
+default_floating = true
+default_maximize = true
+default_maximize_to_edges = true
+default_fullscreen = false
+default_focused = true
+default_floating_size = { width = 1.0, height = 1.0 }
+default_position = { x = 0, y = 0, anchor = "top_left" }
+title_bar = "off"
+
+[[window_rule]]  
+match.app_id = '^org\.telegram\.desktop$'
+match.title = '^Media viewer$'
+default_floating = true
+
+[[window_rule]]  
+match.app_id = '^[Zz]alo$'             
+match.title = '^Zalo Photo$'
+default_floating = true
+
+[[window_rule]]  
+match.app_id = '^com\.raggesilver\.BlackBox$'
+default_floating = true
+default_floating_size_px = { width = 1100, height = 750 }
+
+[[window_rule]]  
+match.title = '^[Pp]icture[- ][Ii]n[- ][Pp]icture$'
+default_floating = true
+default_floating_size_px = { width = 480, height = 270 }
+default_maximize = false
+default_position = { x = 10, y = 10, anchor = "bottom_right" }
+
+[[window_rule]]  
+match.app_id = 'steam'                 
+match.title = '^notificationtoasts_\d+_desktop$'
+default_position = { x = 10, y = 10, anchor = "bottom_right" }
+
+[[window_rule]]
+match.app_id = "^steam_app_.*$"
+confine_pointer = true
+
+# [[window_rule]]                                               # Bỏ dấu # ở cả 3 dòng để thử quy tắc theo workspace
+# match.workspace = 2                                           # Vị trí từ 1 trên mỗi màn hình; thay 2 bằng "work" để khớp theo tên
+# block_capture = true                                          # Ẩn cửa sổ khỏi ảnh chụp và video chỉ khi ở workspace này
+
+
+# [[window_rule]]
+# match.app_id = "^example$"   
+# border_width = 0                                              # Độ dày viền chính, pixel logic; 0 tắt viền; riêng cửa sổ khớp rule
+# corner_radius = 0                                             # Bán kính bo góc cửa sổ, pixel logic; 0 vuông góc; riêng cửa sổ khớp rule
+# shadow = false                                                # Bật/tắt bóng đổ riêng cho cửa sổ khớp rule        
+# blur_ignore_alpha = 1.0                                       # Bỏ blur ở vùng có alpha thấp hơn ngưỡng này, từ 0 đến 1
+# blur_popups = false                                           # Làm mờ nền cả các popup con
+# border_color_outer = "#FFFFFFFF"                              # Màu viền ngoài, dạng #RRGGBBAA
+# border_effect = "off"                                         # Preset/pool hiệu ứng viền riêng; off để tắt
+# default_column_display = "normal"                             # Cột mở mới ở dạng normal hoặc tabbed
+# default_output = "REPLACE_ME"                                 # Màn hình đích khi cửa sổ mở; thay REPLACE_ME bằng tên thực tế
+# default_scrolling_column = "browsers"                         # Tên nhóm cột để gom cửa sổ mới trong scrolling
+# default_scrolling_column_order = 20                           # Thứ tự của nhóm cột scrolling; dùng cùng default_scrolling_column
+# default_scrolling_extent = 0.8                                # Kích thước cột mới theo tỉ lệ viewport
+# default_scrolling_extent_px = 1                               # Kích thước cột mới bằng pixel logic; ưu tiên hơn giá trị tỉ lệ
+# default_workspace = 4                                         # Workspace đích khi mở: số vị trí hoặc tên workspace
+# focus_on_activate = false                                     # Cho cửa sổ này lấy focus khi ứng dụng yêu cầu kích hoạt
+# hdr = "off"                                                   # Chính sách HDR riêng cho cửa sổ khớp rule
+# match.at_startup = false                                      # true khớp trong 60 giây đầu phiên; false khớp sau giai đoạn đó
+# match.content_type = "game"                                   # Lọc loại nội dung ứng dụng công bố: none, photo, video hoặc game
+# match.is_alone = true                                         # Scrolling: chỉ một cột tiled; layout khác: chỉ một cửa sổ tiled; bỏ qua cửa sổ nổi
+# match.is_floating = false                                     # Lọc theo trạng thái cửa sổ nổi
+# match.is_focused = true                                       # Lọc theo trạng thái cửa sổ đang có focus
+# match.is_only_window = true                                   # Chỉ một cửa sổ trong workspace, tính cả nổi nhưng không tính pinned/scratchpad
+# match.is_pinned = false                                       # Lọc theo trạng thái cửa sổ được ghim
+# match.xdg_tag = []                                            # Khớp nhãn XDG do ứng dụng cung cấp
+# match.is_maximized_to_edges = true                            # Lọc trạng thái phóng to sát mép vùng làm việc
+# title_bar = "off"                                             # Chế độ thanh tiêu đề riêng: on, negotiated, forced hoặc off
+# opacity = 1.0                                                 # Độ đục cửa sổ; 0 trong suốt, 1 hoàn toàn đục
+# outer_border_width = 0                                        # Độ dày viền ngoài, pixel logic; 0 tắt viền ngoài; riêng cửa sổ khớp rule
+# tearing = false                                               # Cho phép tearing riêng cho cửa sổ nếu đầu ra cũng cho phép
+# title_bar_buttons = ["close"]                                 # Danh sách nút thanh tiêu đề riêng của cửa sổ này
+# vrr = "always"                                                # Chính sách VRR riêng cho cửa sổ khớp rule
+# window_effect = "scanlines"                                   # Preset/pool shader riêng cho nội dung cửa sổ
+
+# [[window_rule]]
+# match.app_id = "^example$"           
+# match.is_dialog = true                                        # Lọc theo trạng thái cửa sổ hộp thoại
+# attach_to_parent = false                                      # Gắn hộp thoại vào cửa sổ cha; false quản lý như cửa sổ độc lập
+
+# [[window_rule]]
+# match.app_id = "^example$"           
+# default_pinned = true                                         # Mở cửa sổ nổi được ghim qua các workspace của cùng màn hình
+
+# [[window_rule]]
+# match.app_id = "^example$"           
+# match.layout = "stacking"                                     # Chỉ áp dụng với layout chỉ định; nhận một tên hoặc mảng tên layout
+# touchpad_scroll_factor = 1.0                                  # Nhân thêm tốc độ cuộn touchpad cho ứng dụng; 1 giữ nguyên, từ 0.1 đến 10
+# dim_behind = 0.5                                              # Làm tối nội dung phía sau cửa sổ; 0 tắt, 1 tối hoàn toàn
+
+# [[window_rule]]                                                            # Mẫu bổ sung; bỏ # tiêu đề, bộ lọc app và chỉ các thuộc tính bạn cần
+# match.app_id = "^org\\.example\\.App$"                                     # Đổi thành app thực tế; không bỏ bộ lọc nếu chỉ muốn áp dụng một app
+# match.is_fullscreen = true                                                 # Chỉ khớp cửa sổ đang fullscreen
+# match.is_maximized = true                                                  # Khớp cửa sổ maximized, gồm maximize-to-edges
+# match.is_cast_target = true                                                # Khớp cửa sổ đang là mục tiêu capture
+# match.is_scratchpad = true                                                 # Khớp cửa sổ thuộc scratchpad
+# match.output = "^DP-1$"                                                    # Regex lọc màn hình của cửa sổ
+# allow_shortcuts_inhibit = true                                             # Cho app yêu cầu chặn shortcut compositor; hữu ích cho VM/game
+# background_render = true                                                   # Cho cửa sổ tiếp tục vẽ khi không hiển thị; có thể tăng tải
+# block_capture = true                                                       # Loại cửa sổ khỏi ảnh/video; capture riêng cửa sổ bị từ chối
+# blur_client_requests = false                                               # Bỏ yêu cầu blur của app, dùng rule; không tự tạo độ trong suốt
+# border_color_focused = "#7aa3ffff"                                         # Màu viền focus riêng app, RGBA
+# border_color_unfocused = "#292933ff"                                       # Màu viền không focus riêng app, RGBA
+# border_effect_unfocused = false                                            # Vẽ shader viền cả khi app không focus
+# default_scratchpad = "main"                                                # Đưa cửa sổ mới vào scratchpad main đã khai báo
+
+# [[window_rule]]                                                           # Option mới: ví dụ riêng app, không phải cấu hình mặc định chung
+# match.app_id = "^org[.]example[.]App$"                                    # Đổi thành app thực tế; chỉ bỏ # những option muốn dùng
+# windowed_fullscreen = false                                               # Báo fullscreen cho app nhưng giữ khung cửa sổ khi bật
+# backdrop_effect = ""                                                      # Preset backdrop riêng; rỗng không áp dụng; không nhận pool
+# title_bar_height = 35                                                     # Chiều cao thanh tiêu đề riêng app, pixel logic
+# title_bar_font = "SF Pro Text Medium 10.5"                                # Font và cỡ chữ thanh tiêu đề
+# title_bar_title_align = "center"                                          # Căn tiêu đề: left, center hoặc right
+# title_bar_button_position = "right"                                       # Vị trí nhóm nút: left hoặc right
+# title_bar_button_corner_radius = -1                                       # Bo góc nút; -1 dùng giá trị tự động
+# title_bar_button_size = -1                                                # Kích thước nút; -1 dùng giá trị tự động
+# title_bar_button_gap = 8                                                  # Khoảng cách giữa các nút, pixel logic
+# title_bar_button_padding = -1                                             # Đệm nhóm nút; -1 dùng giá trị tự động
+# title_bar_button_glyph = "always"                                         # Hiện ký hiệu nút: always, hover hoặc never
+# title_bar_button_glyph_size = -1                                          # Kích thước ký hiệu nút; -1 dùng giá trị tự động
+# title_bar_button_glyph_stroke = -1.0                                      # Độ dày nét ký hiệu; -1 dùng giá trị tự động
+# title_bar_button_background = true                                        # Vẽ nền cho các nút thanh tiêu đề
+# title_bar_background = "#111318ff"                                        # Nền thanh tiêu đề khi focus riêng app, RGBA
+# title_bar_background_unfocused = "#111318ff"                              # Nền thanh tiêu đề khi không focus riêng app, RGBA
+# title_bar_text = "#e8e8eaff"                                              # Màu chữ khi focus riêng app, RGBA
+# title_bar_text_unfocused = "#8a8a92ff"                                    # Màu chữ khi không focus riêng app, RGBA
+# title_bar_close = "#25282dff"                                             # Nền nút đóng riêng app, RGBA
+# title_bar_close_glyph = "#e1e2e9ff"                                       # Ký hiệu nút đóng riêng app, RGBA
+# title_bar_close_glyph_hover = "#ffffffff"                                 # Ký hiệu nút đóng khi hover riêng app, RGBA
+# title_bar_maximize = "#25282dff"                                          # Nền nút phóng to riêng app, RGBA
+# title_bar_maximize_glyph = "#e1e2e9ff"                                    # Ký hiệu nút phóng to riêng app, RGBA
+# title_bar_maximize_glyph_hover = "#ffffffff"                              # Ký hiệu nút phóng to khi hover riêng app, RGBA
+# title_bar_minimize = "#25282dff"                                          # Nền nút thu nhỏ riêng app, RGBA
+# title_bar_minimize_glyph = "#e1e2e9ff"                                    # Ký hiệu nút thu nhỏ riêng app, RGBA
+# title_bar_minimize_glyph_hover = "#ffffffff"                              # Ký hiệu nút thu nhỏ khi hover riêng app, RGBA

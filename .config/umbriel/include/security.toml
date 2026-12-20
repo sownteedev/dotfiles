@@ -1,0 +1,4 @@
+# [[security_context_rule]]
+# allow_globals = []
+# match.app_id = "org\\.example\\.ClipboardManager"
+# match.sandbox_engine = "org\\.flatpak"

@@ -1,0 +1,24 @@
+[output."California Institute of Technology 0x161D 0x00006001"]
+# color_profile = "none"                                                     # none / edid hoặc đường dẫn ICC; mô tả màu màn hình SDR
+# sdr_gamut = "native"                                                       # native / srgb; áp dụng khi color_profile có hiệu lực
+# workspaces = "dynamic"                                                     # Workspace động; cũng nhận số lượng cố định hoặc mảng tên
+# layout.mode = "stacking"                                                   # Ghi đè layout mặc định riêng màn hình này; ví dụ, không tự bật
+# layout.scrolling.default_extent_fraction = 1.0                             # Bề rộng/cao cột scrolling mặc định theo tỉ lệ viewport trên màn hình này
+enabled = true
+mode = "2560x1600@165.019"
+scale = 1.0
+transform = "normal"
+position = [0, 0]
+focus_at_startup = true
+vrr = "fullscreen"
+hdr = "auto"
+tearing = true
+# min_workspaces = 10
+workspace_axis = "vertical"
+cyclic_workspaces = true
+bit_depth = 8
+# direct_scanout = true                                          # Cho phép xuất trực tiếp buffer ứng dụng khi đủ điều kiện
+# screen_cast_effect = "wisps"                                   # Preset/pool hiệu ứng màn hình khi màn hình đang được capture
+# screen_effect = "off"                                          # Preset/pool hiệu ứng riêng cho màn hình này; off để tắt
+# sdr_white = 203.0                                              # Độ sáng trắng của nội dung SDR khi xuất HDR, đơn vị nit
+# sdr_transfer = "gamma22"                                       # Cách diễn giải SDR trong HDR: gamma22 hoặc srgb

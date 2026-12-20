@@ -1,0 +1,30 @@
+[[scratchpad]]
+# hide_when_empty = false                                                    # Tự ẩn khi cửa sổ cuối đóng/ẩn; không ẩn pad trống vừa mở thủ công
+# proportional_size = false                                                  # Giữ tỉ lệ kích thước cửa sổ khi đưa scratchpad sang màn hình khác
+# spawn_when_empty = ""                                                      # Lệnh chạy khi mở pad trống; ví dụ "blackbox-terminal"
+# layout.client_maximize = "edges"                                           # Xử lý yêu cầu maximize của app: column / edges
+# layout.extent_presets = [0.333, 0.5, 0.667]                                # Các mức kích thước để cycle; ví dụ ghi đè layout chung
+# layout.new_exits_fullscreen = "all"                                        # Cửa sổ mới làm thoát fullscreen: tiled / floating / pinned / all hoặc []
+# layout.dwindle.new_toward_cursor = false                                   # Đặt cửa sổ mới theo phía con trỏ trong dwindle
+# layout.dwindle.preserve_split = false                                      # Giữ hướng chia đã chọn trong dwindle
+# layout.master.default_width_fraction = 0.6                                 # Tỉ lệ bề rộng vùng master
+# layout.master.new_becomes_master = false                                   # Đưa cửa sổ mới thành master
+# layout.master.new_on_top = true                                            # Đưa cửa sổ mới lên đầu danh sách stack phụ
+# layout.master.position = "left"                                            # Vị trí master: left / right / center
+# layout.scrolling.center_focused = "never"                                  # Căn giữa cửa sổ focus: never / always / on_overflow
+# layout.scrolling.center_on_overview_select = false                         # Căn giữa cửa sổ khi chọn từ Overview
+# layout.scrolling.center_underfull_strip = true                             # Căn giữa dải cửa sổ khi chưa lấp đầy vùng hiển thị
+# layout.scrolling.default_extent_fraction = 1.0                             # Kích thước cột mới theo tỉ lệ vùng hiển thị
+# layout.stacking.drop_zones = true                                          # Bật vùng thả để sắp cửa sổ trong stacking
+# layout.tabs.default_display = "normal"                                     # Cột mới hiển thị normal hoặc tabbed
+# layout.tabs.middle_click_closes = true                                     # Nhấp giữa lên tab để đóng cửa sổ
+# layout.tabs.new_tab_position = "after_active"                              # Chèn tab mới sau tab đang chọn hoặc end ở cuối
+# layout.tabs.scroll_switches_tabs = true                                    # Lăn chuột trên thanh tab để đổi tab
+# layout.tabs.wrap_focus = true                                              # Đổi tab vượt cuối thì quay lại đầu
+name = "main"
+modal = true
+sticky = true
+layout.mode = "dwindle"
+layout.gap = 10
+layout.struts = { left = 200, right = 200, top = 100, bottom = 100 }
+capture_launches = true

@@ -1,0 +1,8 @@
+[general]
+autostart = [
+    'exec "$HOME/Dotfiles/sownteeshell/run-sownteeshell"',
+    "wl-paste --type text --watch cliphist store",
+    "wl-paste --type image --watch cliphist store",
+    "gnome-keyring-daemon --start --components=secrets",
+    "sleep 1 && dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP",
+]

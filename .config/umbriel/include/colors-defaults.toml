@@ -1,0 +1,47 @@
+[colors.border]
+focused = "#7aa3ffff"
+outer = "#1a1a1fff"
+unfocused = "#292933ff"
+
+[colors.overview]
+background_tint = "#00000000"
+badge = "#00ffffff"
+workspace_background = "#000000ff"
+
+[colors]
+accent_primary = "#7aa3ffff"
+accent_secondary = "#f5c96bff"
+background = "#141419ff"
+error = "#ff6b6bff"
+insert_hint = "#7fc8ff80"
+shadow = "#0000007f"
+text_muted = "#8a8a92ff"
+text_primary = "#e8e8eaff"
+warning = "#f5c96bff"
+backdrop = "#000000FF"
+
+[colors.title_bar]
+background = "#111318ff"
+background_unfocused = "#111318ff"
+text = "#e8e8eaff"
+text_unfocused = "#8a8a92ff"
+close = "#25282DFF"
+close_glyph = "#E1E2E9FF"
+close_glyph_hover = "#E1E2E9FF"
+maximize = "#25282DFF"
+maximize_glyph = "#E1E2E9FF"
+maximize_glyph_hover = "#E1E2E9FF"
+minimize = "#25282DFF"
+minimize_glyph = "#E1E2E9FF"
+minimize_glyph_hover = "#E1E2E9FF"
+
+[colors.tab_bar]
+# tab_gap = "#0d0d10ff"     # Màu khe giữa các tab khi attach là joined hoặc framed
+active = "#7aa3ffff"
+active_text = "#141419ff"
+active_unfocused = "#292933ff"
+active_unfocused_text = "#e8e8eaff"
+background = "#1a1a1fff"
+text = "#8a8a92ff"
+urgent = "#ff6b6bff"
+urgent_text = "#141419ff"

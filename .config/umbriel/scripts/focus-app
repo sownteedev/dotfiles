@@ -1,0 +1,27 @@
+#!/bin/bash
+
+set -euo pipefail
+
+position=${1:-}
+[[ "$position" =~ ^[1-9]$ ]] || exit 1
+
+workspace=$(umbriel workspaces --json | jq -ce '
+    [.[] | select(.focused == true)] |
+    if length == 1 then .[0] else empty end
+')
+
+window_id=$(umbriel windows --json | jq -er --argjson workspace "$workspace" --argjson position "$position" '
+    [.[] | select(.workspace == $workspace.id)] |
+    sort_by(
+        if (.floating or $workspace.layout == "stacking") then
+            [1, (.x // 999999), (.y // 999999), (.tab_index // -1), .id]
+        elif ((.column // -1) >= 0 and (.row // -1) >= 0) then
+            [0, .column, .row, (.tab_index // -1), .id]
+        else
+            [0, (.x // 999999), (.y // 999999), (.tab_index // -1), .id]
+        end
+    ) |
+    .[$position - 1].id | select(type == "string" and length > 0)
+')
+
+exec umbriel msg window-focus "$window_id"

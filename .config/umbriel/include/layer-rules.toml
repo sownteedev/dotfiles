@@ -1,0 +1,25 @@
+# [[layer_rule]]                 # Rule cho panel, launcher, OSD và các bề mặt layer-shell
+# match.namespace = "^example$"  # Biểu thức chính quy khớp namespace của panel/launcher/OSD
+# match.at_startup = false       # true khớp trong 60 giây đầu phiên; false khớp sau giai đoạn đó
+# match.layer = "background"     # Lọc lớp Wayland: background, bottom, top hoặc overlay
+# blur = true                    # Bật blur riêng cho đối tượng khớp rule
+# blur_ignore_alpha = 0.5        # Bỏ blur ở vùng có alpha thấp hơn ngưỡng này, từ 0 đến 1
+# blur_optimized = false         # true dùng nền cache; false dùng nội dung thực phía sau
+# blur_popups = true             # Làm mờ nền cả các popup con
+# dim_behind = 0.5               # Làm tối nội dung phía dưới layer trên màn hình đó; 0 tắt, 1 tối hoàn toàn
+
+[[layer_rule]]
+match.namespace = "^blur-"
+blur = true
+blur_optimized = false
+blur_ignore_alpha = 0.01
+
+[[layer_rule]]
+match.namespace = "^sownteeshell-(control-left|control-right|launcher|osd|dock|notification-popup|notification-screenshot)$"
+blur = true
+blur_optimized = false
+blur_ignore_alpha = 0.65
+
+# [[layer_rule]]                                                            # Mẫu ẩn layer khỏi capture; bỏ # cả tiêu đề và bộ lọc khi dùng
+# match.namespace = "^example-private-panel$"                               # Đổi thành namespace layer cần ẩn; không bỏ bộ lọc
+# block_capture = true                                                      # Ẩn layer khớp rule khỏi ảnh chụp/quay màn hình

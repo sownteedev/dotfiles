@@ -1,0 +1,23 @@
+[include]
+files = [
+    "include/general.toml",
+    "include/outputs.toml",
+    "include/input.toml",
+    "include/layout.toml",
+    "include/appearance.toml",
+    "include/colors.toml",
+    "include/effects.toml",
+    "include/animations.toml",
+    "include/keybinds.toml",
+    "include/workspaces.toml",
+    "include/scratchpad.toml",
+    "include/autostart.toml",
+    "include/cursor.toml",
+    "include/overview.toml",
+    "include/switch-events.toml",
+    "include/window-rules.toml",
+    "include/layer-rules.toml",
+    "include/drm.toml",
+    "include/environment.toml",
+    "include/security.toml",
+]

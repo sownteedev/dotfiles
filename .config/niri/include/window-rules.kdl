@@ -63,11 +63,6 @@ window-rule {
     default-floating-position x=0 y=0 relative-to="top-left"
 }
 
-window-rule {
-    match app-id=r".*\.exe$"
-    open-floating true
-}
-
 // Telegram Media Viewer
 window-rule {
     match app-id=r"^org\.telegram\.desktop$" title="^Media viewer$"
@@ -76,7 +71,7 @@ window-rule {
 
 // Zalo Photo
 window-rule {
-    match app-id=r"^zalo$" title="^Zalo Photo$"
+    match app-id=r"^[Zz]alo$" title="^Zalo Photo$"
     open-floating true
 }
 
@@ -93,14 +88,6 @@ window-rule {
     open-floating true
     default-column-width { fixed 480; }
     default-window-height { fixed 270; }
-}
-
-// Privacy example: hide password managers from all screenshots and screencasts.
-/-window-rule {
-    match app-id=r"^org\.keepassxc\.KeePassXC$"
-    match app-id=r"^org\.gnome\.World\.Secrets$"
-    block-out-from "screen-capture"
-    // block-out-from "screencast"
 }
 
 window-rule {

@@ -21,6 +21,16 @@ binds {
 	XF86MonBrightnessDown allow-when-locked=true { spawn-sh "brightnessctl s 5%-"; }
 
 	// ------------------------------------ WINDOWS -----------------------------
+	Alt+1 { spawn-sh "~/.config/niri/scripts/focus-app 1"; }
+	Alt+2 { spawn-sh "~/.config/niri/scripts/focus-app 2"; }
+	Alt+3 { spawn-sh "~/.config/niri/scripts/focus-app 3"; }
+	Alt+4 { spawn-sh "~/.config/niri/scripts/focus-app 4"; }
+	Alt+5 { spawn-sh "~/.config/niri/scripts/focus-app 5"; }
+	Alt+6 { spawn-sh "~/.config/niri/scripts/focus-app 6"; }
+	Alt+7 { spawn-sh "~/.config/niri/scripts/focus-app 7"; }
+	Alt+8 { spawn-sh "~/.config/niri/scripts/focus-app 8"; }
+	Alt+9 { spawn-sh "~/.config/niri/scripts/focus-app 9"; }
+
     Alt+Left  { focus-column-left; }
     Alt+Down  { focus-window-down; }
     Alt+Up    { focus-window-up; }
@@ -61,16 +71,6 @@ binds {
 	Mod+Ctrl+Down         { move-workspace-down; }
     Mod+Ctrl+Up           { move-workspace-up; }
 
-	Alt+1 { spawn-sh "~/.config/niri/scripts/focus-app 1"; }
-	Alt+2 { spawn-sh "~/.config/niri/scripts/focus-app 2"; }
-	Alt+3 { spawn-sh "~/.config/niri/scripts/focus-app 3"; }
-	Alt+4 { spawn-sh "~/.config/niri/scripts/focus-app 4"; }
-	Alt+5 { spawn-sh "~/.config/niri/scripts/focus-app 5"; }
-	Alt+6 { spawn-sh "~/.config/niri/scripts/focus-app 6"; }
-	Alt+7 { spawn-sh "~/.config/niri/scripts/focus-app 7"; }
-	Alt+8 { spawn-sh "~/.config/niri/scripts/focus-app 8"; }
-	Alt+9 { spawn-sh "~/.config/niri/scripts/focus-app 9"; }
-
 	Mod+1 { focus-workspace 1; }
     Mod+2 { focus-workspace 2; }
     Mod+3 { focus-workspace 3; }
@@ -80,6 +80,7 @@ binds {
     Mod+7 { focus-workspace 7; }
     Mod+8 { focus-workspace 8; }
     Mod+9 { focus-workspace 9; }
+
     Mod+Shift+1 { move-column-to-workspace 1; }
     Mod+Shift+2 { move-column-to-workspace 2; }
     Mod+Shift+3 { move-column-to-workspace 3; }
@@ -110,8 +111,8 @@ binds {
 	Ctrl+TouchpadScrollRight { spawn-sh "brightnessctl s 5%-"; }
 
 	// ------------------------------------- OTHER ----------------------------------------
-    Mod+Shift+F					{ maximize-window-to-edges; }
-    Mod+F						{ fullscreen-window; }
+    Mod+F						{ maximize-window-to-edges; }
+    Mod+Shift+F					{ fullscreen-window; }
 
 	Mod+V						{ toggle-window-floating; }
     Mod+Ctrl+V					{ switch-focus-between-floating-and-tiling; }

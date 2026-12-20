@@ -90,6 +90,8 @@ alias mv='mv -i'
 alias dotpush='git add . && git commit -m ":>" && git push'
 alias syncfont='sudo fc-cache -fv'
 
+alias winboot='sudo efibootmgr --bootnext 0005 && systemctl reboot'
+
 cleanarch() {
     local root_device home_device available_value reclaimed_human
     local -i available_before=0 available_after=0 reclaimed_kib=0

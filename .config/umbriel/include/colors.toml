@@ -1,0 +1,7 @@
+[include]
+files = ["colors-defaults.toml"]
+
+[include.optional]
+files = ["~/.cache/matugen/umbriel-colors.toml"]
+
+[colors]

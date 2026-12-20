@@ -1,0 +1,49 @@
+[layout]
+gap = 10
+new_exits_fullscreen = "all"
+mode = "stacking"
+extent_presets = [0.333, 0.5, 0.667]
+client_maximize = "edges"
+
+[layout.stacking]
+drop_zones = true
+
+[layout.scrolling]
+scroll_step = 60
+center_focused = "never"
+center_underfull_strip = true
+default_extent_fraction = 1
+center_on_overview_select = false
+
+[layout.dwindle]
+new_toward_cursor = false
+preserve_split = false
+
+[layout.master]
+default_width_fraction = 0.6
+new_becomes_master = false
+new_on_top = true
+position = "left"
+
+[layout.struts]
+bottom = 0
+left = 0
+right = 0
+top = 0
+
+[layout.tabs]
+scroll_switches_tabs = true
+wrap_focus = true
+default_display = "normal"
+new_tab_position = "after_active"
+middle_click_closes = true
+
+[layout.stacking.drop_zone_actions]
+left = "region"
+right = "region"
+top = "region"
+bottom = "region"
+top_left = "region"
+top_right = "region"
+bottom_left = "region"
+bottom_right = "region"

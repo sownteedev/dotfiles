@@ -1,0 +1,57 @@
+[appearance]
+border_width = 0
+corner_radius = 15
+corner_shape = "circular"
+drag_opacity = 1
+opaque_fullscreen = true
+outer_border_width = 0
+prefer_no_csd = true
+
+[appearance.title_bar]
+height = 35
+mode = "negotiated"
+button_gap = 15
+button_padding = -1
+button_size = -1
+button_glyph_size = -1
+button_glyph_stroke = 2
+button_position = "right"
+buttons = ["minimize", "maximize", "close"]
+button_corner_radius = -1
+button_glyph = "always"
+button_background = true
+font = "SF Pro Text Medium 10.5"
+title_align = "left"
+
+[appearance.tab_bar]
+# attach = "none"           # none: cách cửa sổ theo gap; joined: sát cửa sổ; framed: chung khung viền
+visible = true
+height = 24
+gap = -1
+font = "SF Pro Text Medium 10.5"
+hide_when_single = false
+max_tabs = 6
+overflow = "scroll"         # scroll: cuộn tab; shrink: thu hẹp tab để vừa chỗ
+corner_radius = -1
+padding = 10
+position = "top"
+tab_gap = 10
+title_align = "center"
+title_format = "{title}"    # Dùng {title}, {app_id}, {index}; đặt "" để hiện ô tab không chữ
+
+[appearance.blur]
+# client_requests = true
+enabled = true
+brightness = 0.9
+contrast = 0.9
+noise = 0.02
+optimized = true
+passes = 3
+saturation = 1.5
+radius = 3
+
+[appearance.shadow]
+enabled = true
+offset_x = 0
+offset_y = 0
+softness = 20

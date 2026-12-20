@@ -1,0 +1,37 @@
+#!/bin/bash
+
+set -euo pipefail
+
+usage() {
+    printf 'Usage: %s [--get|--help]\n' "${0##*/}"
+    printf 'Cycle the active workspace: scrolling -> dwindle -> master -> stacking.\n'
+    printf '  --get   Print the focused workspace layout without changing it.\n'
+}
+
+if (( $# > 1 )); then
+    usage >&2
+    exit 2
+fi
+
+case "${1-}" in
+    '')
+        exec umbriel msg workspace-set-layout toggle scrolling dwindle master stacking
+        ;;
+    --get)
+        umbriel workspaces --json | jq -er '
+            [.[] | select(.focused == true)] |
+            if length == 1 then
+                .[0].layout | select(type == "string" and length > 0)
+            else
+                error("Expected exactly one focused workspace")
+            end
+        '
+        ;;
+    --help|-h)
+        usage
+        ;;
+    *)
+        usage >&2
+        exit 2
+        ;;
+esac

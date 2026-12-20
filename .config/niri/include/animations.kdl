@@ -1,6 +1,6 @@
 animations {
     // off
-    slowdown 1
+    slowdown 0.7
     /-workspace-switch {
         spring damping-ratio=1.0 stiffness=1000 epsilon=0.0001
     }

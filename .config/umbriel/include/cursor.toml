@@ -1,0 +1,9 @@
+[input.cursor]
+# warp_on_open = false                                                      # Đưa chuột tới cửa sổ mới nhận focus ban đầu; độc lập với follows_focus
+theme = "Dark_Cursor"
+size = 24
+follows_focus = false
+hardware_cursor = true
+hide_timeout_ms = 0
+hide_when_typing = false
+hide_on_touch = true

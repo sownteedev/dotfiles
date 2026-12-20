@@ -1,0 +1,37 @@
+[effects]
+cursor = "soft-glow"
+border = ""
+window = ""
+screen = ""
+screen_cast = ""
+border_unfocused = false
+in_capture = false
+max_fps = 0
+
+[effects.preset.soft-open]
+kind = "animation"
+shader = "../effects/animation/soft-open/shader.glsl"
+
+[effects.preset.soft-glow]
+kind = "cursor"
+shader = "../effects/cursor/soft-glow/shader.glsl"
+palette = true
+radius = 72
+
+# [effects.preset.example-border]                                            # Mẫu shader viền; cần thêm shader = "..." hợp lệ trước khi bật
+# kind = "border"                                                            # Các option bên dưới chỉ dùng với preset border, không thêm vào soft-glow
+# padding = 0                                                                # Vùng trong suốt dành cho hiệu ứng bên ngoài viền, pixel logic
+# speed = 1.0                                                                # Hệ số thời gian shader; 0 giữ thời gian ở 0
+# animated = true                                                            # false đóng băng thời gian shader
+# overlay = ""                                                               # Tên preset window vẽ kèm khi hiệu ứng viền áp dụng
+# light.spread = 80                                                          # Tầm lan ánh sáng viền; khai báo light bật phần ánh sáng
+# light.intensity = 1.0                                                      # Cường độ ánh sáng từ viền, 0–4
+# light.threshold = 0.5                                                      # Ngưỡng độ sáng của pixel viền để phát sáng, 0–1
+# [effects.pool.example-cursors]                                             # Nhóm preset cursor để chọn luân phiên/ngẫu nhiên
+# kind = "cursor"                                                            # Loại pool phải khớp các preset trong choose
+# choose = ["soft-glow"]                                                     # Tên preset đã tồn tại; thêm các preset cursor khác khi tạo xong
+# selection = "unused_first"                                                 # unused_first ưu tiên chưa dùng; round_robin tuần tự; random ngẫu nhiên
+
+# [effects.preset.example-backdrop]                                         # Mẫu shader nền cửa sổ; chỉ bật sau khi có file shader hợp lệ
+# kind = "backdrop"                                                         # Loại preset mới; gán bằng window_rule.backdrop_effect, không dùng pool
+# shader = "../effects/backdrop/example/shader.glsl"                        # Đường dẫn ví dụ CHƯA tồn tại; thay bằng shader backdrop thật

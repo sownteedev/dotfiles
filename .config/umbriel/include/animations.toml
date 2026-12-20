@@ -1,0 +1,98 @@
+[animation]
+enabled = true
+duration_ms = 250
+curve = "easeout"
+
+[animation.windows_in]
+# duration_ms = 250
+# effect = ""
+enabled = true
+curve = "spring:0.7,2000"
+style = "popin"
+scale = 0.1
+
+[animation.windows_out]
+# duration_ms = 250
+# effect = ""
+enabled = true
+curve = "spring:1,2000"
+style = "popin"
+scale = 0.8
+
+[animation.windows_drag]
+physics = false
+stiffness = 36.0
+damping = 6.5
+coupling = 100.0
+pointer_response = 2.0
+max_displacement_px = 200.0
+settle_after_pause_s = 0.25
+
+[animation.windows_move]
+# duration_ms = 250
+# effect = ""
+enabled = true
+curve = "spring:1,1500"
+
+[animation.windows_resize]
+# duration_ms = 250
+enabled = true
+curve = "spring:1,900"
+
+[animation.windows_opacity]
+# duration_ms = 250
+enabled = true
+curve = "spring:1,900"
+
+[animation.workspaces]
+# duration_ms = 250
+# effect = ""
+style = "slide"
+enabled = true
+curve = "spring:0.8,1200"
+
+[animation.overview]
+# duration_ms = 250
+# effect = ""
+enabled = true
+curve = "spring:0.8,1000"
+workspace_curve = "spring:0.7,1000"
+
+[animation.scratchpad]
+# duration_ms = 250
+# effect = ""
+enabled = false
+dim = 0.5
+blur = true
+blur_strength = 1.0
+
+[animation.windows_minimize]
+enabled = true
+scale = 0.5
+curve = "easeoutcubic"
+duration_ms = 200
+
+[animation.dialogs]
+# curve = "easeout"
+# duration_ms = 250
+enabled = true
+dim = 0.3
+
+[animation.border]
+# duration_ms = 250
+# effect = ""
+enabled = false
+curve = "spring:1,900"
+
+[animation.dim_unfocused]
+# curve = "easeout"
+# duration_ms = 250
+# effect = ""
+enabled = false
+dim = 0.0
+
+[animation.layers]
+# curve = "easeout"
+# duration_ms = 250
+# effect = ""
+enabled = false

@@ -10,7 +10,6 @@ environment {
 	GLFW_IM_MODULE "ibus"
 	INPUT_METHOD "fcitx"
 
-	DISPLAY ":1"
 	GBM_BACKEND "nvidia-drm"
 	// __NV_PRIME_RENDER_OFFLOAD "1"
 	// LIBVA_DRIVER_NAME "nvidia"

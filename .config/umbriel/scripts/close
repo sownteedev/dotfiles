@@ -1,0 +1,13 @@
+#!/bin/bash
+
+set -euo pipefail
+
+if focused_window=$(umbriel focused-window --json 2>&1); then
+    window_id=$(jq -er '.id | select(type == "string" and length > 0)' <<< "$focused_window")
+    exec umbriel msg window-close "$window_id"
+elif [[ "$focused_window" == "error: no focused window" ]]; then
+    exec quickshell ipc -p "$HOME/Dotfiles/sownteeshell/shell.qml" call power toggle
+else
+    printf '%s\n' "$focused_window" >&2
+    exit 1
+fi
