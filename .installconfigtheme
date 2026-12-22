@@ -115,7 +115,8 @@ install_shell_runtime() {
         qt6-avif-image-plugin qt6-5compat qt6-imageformats geoclue
         libnotify inotify-tools libcanberra cava cliphist
         python-gobject xdg-desktop-portal-umbriel-git xdg-desktop-portal xdg-desktop-portal-gtk
-        grim slurp wayfreeze wl-clipboard wl-mirror wtype hyprpicker gpu-screen-recorder ffmpeg imagemagick zbar
+        wayland wayland-protocols libpng
+        slurp wl-clipboard wl-mirror wtype hyprpicker gpu-screen-recorder ffmpeg imagemagick
         mesa libva-utils
         jq pciutils ddcutil matugen-bin rustup v4l-utils gnome-keyring upower
     )
@@ -138,6 +139,7 @@ install_shell_daemons() {
     local calendar_manifest="$backend_root/rust/calendar-daemon/Cargo.toml"
     local calendar_target="$backend_root/rust/calendar-daemon/target"
     local calendar_binary="$calendar_target/release/sownteeshell-calendar-daemon"
+    local app_icon_dir="$backend_root/native/umbriel"
     local binary_dir="$HOME/.local/lib/sownteeshell"
     local cli_source="$backend_root/cli/sownteeshell"
     local cli_target="$HOME/.local/bin/sownteeshell"
@@ -152,6 +154,7 @@ install_shell_daemons() {
     local -a units=(sownteeshell-core.service sownteeshell-calendar.service)
 
     for source in "$core_manifest" "$calendar_manifest" "$cli_source" \
+        "$app_icon_dir/build-app-icon" "$app_icon_dir/app_icon.cpp" \
         "$unit_source/${units[0]}" "$unit_source/${units[1]}" \
         "$unit_source/$display_dropin" \
         "$applications_source/sownteeshell-settings.desktop" \
@@ -164,6 +167,7 @@ install_shell_daemons() {
 
     if [ "$INSTALLER_DRY_RUN" = "1" ]; then
         printf '[dry-run] build SownteeShell core and calendar daemons with Cargo\n'
+        printf '[dry-run] build Umbriel switcher icon helper under %q with Qt 6\n' "$binary_dir"
         printf '[dry-run] install daemon binaries under %q\n' "$binary_dir"
         printf '[dry-run] install SownteeShell CLI at %q\n' "$cli_target"
         printf '[dry-run] install SownteeShell desktop entries under %q\n' "$applications_target"
@@ -182,6 +186,7 @@ install_shell_daemons() {
 
     CARGO_TARGET_DIR="$core_target" cargo build --release --locked --manifest-path "$core_manifest"
     CARGO_TARGET_DIR="$calendar_target" cargo build --release --locked --manifest-path "$calendar_manifest"
+    bash "$app_icon_dir/build-app-icon" "$binary_dir"
     safe_copy "$core_binary" "$binary_dir/sownteeshell-core" 0755
     safe_copy "$calendar_binary" "$binary_dir/sownteeshell-calendar-daemon" 0755
     safe_copy "$cli_source" "$cli_target" 0755
@@ -247,7 +252,7 @@ prepare_wallpaper_engine_stack() {
 
 install_shell_features() {
     local -a packages=(
-        tesseract tesseract-data-eng tesseract-data-vie
+        zbar tesseract tesseract-data-eng tesseract-data-vie
         linux-wallpaperengine-git steam steamcmd xdg-utils
         pyside6 qt6-webengine
         tailscale cloudflare-warp-bin
