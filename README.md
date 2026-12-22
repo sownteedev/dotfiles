@@ -23,8 +23,6 @@
   </video>
 </div> -->
 
-[Highlights](#highlights) · [Using SownteeShell](#using-sownteeshell) · [Configuration](#where-settings-are-saved) · [Dependencies](#dependencies) · [Backend and IPC](backend/README.md)
-
 ## Highlights
 
 ### Desktop and navigation
@@ -99,35 +97,6 @@
 - Native Polkit dialogs, session and power menus, and position-aware volume, brightness, microphone and media OSDs.
 - **Idle & Power** can respect playback even when the player is in the background. Recognized music delays sleep but still allows locking and screen-off. Video or unclassified playback also keeps the display awake. **Caffeine** pauses both idle policies manually.
 - On-demand QML surfaces, event-driven Umbriel/PipeWire/NetworkManager/UPower integration, a native image-cache provider, and persistent Rust Core and Calendar services with direct IPC, bounded jobs, and systemd-managed lifecycles. Camera controls, focus-preserving workspace actions, and multi-provider lyrics run in the Rust Core backend; Python remains for isolated web-account UI, Howdy, portal file picking, and catalog generation.
-
-## Using SownteeShell
-
-The desktop shell runs on **Umbriel only**. My setup uses three matching checkouts: `sownteeshell/` for the shell, `dotf/` for the Umbriel configuration and assets, and `install/` for Arch deployment. The [backend guide](backend/README.md#installation-and-lifecycle) covers the two user services, CLI and Umbriel service drop-in.
-
-The matching Umbriel autostart entry runs [`./run-sownteeshell`](run-sownteeshell). On an already configured desktop without that entry, run it once from this checkout. It installs the CLI, Settings and Calendar desktop entries and icons, builds the image-cache plugin when needed, and launches Quickshell. It does **not** install the Rust services. Do not start a second copy if the shell is already running.
-
-Open **Settings** or **Calendar** from Launcher, All Apps or a pinned Dock icon. With `~/.local/bin` on `PATH`, the same windows and the backend are available from a terminal:
-
-```sh
-sownteeshell open settings
-sownteeshell open calendar
-sownteeshell ipc call core ping
-sownteeshell ipc call calendar ping
-sownteeshell --help
-```
-
-### Where settings are saved
-
-| What you change | Where it goes |
-| --- | --- |
-| Shell preferences such as bar, launcher and notifications | `$XDG_CACHE_HOME/sownteeshell/settings.json` (normally `~/.cache/sownteeshell/settings.json`). Keep this file when clearing caches manually. |
-| Individual Umbriel options such as Overview zoom | Persistent overrides, normally `~/.local/state/sownteeshell/umbriel-overrides.toml`. No source file edit is needed to keep a change after login. |
-| Display arrangement, modes, rotation and hotplug | The same overrides file, not `include/outputs.toml`. [Display previews](backend/README.md#display-rpcs) revert after 15 seconds unless confirmed. |
-| Keybinds, rules, output profiles and other structured records | The relevant source TOML under `~/.config/umbriel`, including symlinked Dotfiles. Cursor theme and size also sync directly to `include/cursor.toml`. |
-
-For individual Umbriel options, **Reset** removes the override and follows your Dotfiles, including Matugen colors. **Restore default** uses the installed compositor's default, which can differ from your Dotfiles. **Refresh** rereads the configuration; it does not reset it.
-
-**Apply to Dotfiles** appears in the tab header only for changes that can be written back. Review the destination and values, then apply one change or select several. This changes the source files; Reset cannot undo it. See [Umbriel settings](backend/README.md#umbriel-settings) for the write rules and examples.
 
 ## Architecture
 
