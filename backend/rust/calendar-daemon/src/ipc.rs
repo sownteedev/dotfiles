@@ -2,7 +2,7 @@ use crate::config::Config;
 use crate::database::Database;
 use crate::keyring::Keyring;
 use crate::model::{Account, Calendar, DaemonEvent, EventDraft, ProviderKind, SyncReport};
-use crate::oauth::{google as google_oauth, microsoft as microsoft_oauth};
+use crate::oauth::{google as google_oauth, microsoft as microsoft_oauth, wait_for_authorization};
 use crate::providers::{
     CALDAV_PASSWORD_KEY, OAUTH_CLIENT_SECRET_KEY, OAUTH_TOKEN_KEY, ProviderError, ProviderRegistry,
 };
@@ -159,7 +159,7 @@ impl IpcServer {
             }
 
             let id = request.id.clone();
-            let response = match self.dispatch(request).await {
+            let response = match self.dispatch(request, &mut reader).await {
                 Ok(result) => RpcResponse::success(id, result),
                 Err(error) => RpcResponse::error(id, error.code, error.message),
             };
@@ -242,7 +242,11 @@ impl IpcServer {
         }
     }
 
-    async fn dispatch(&self, request: RpcRequest) -> RpcResult<Value> {
+    async fn dispatch(
+        &self,
+        request: RpcRequest,
+        reader: &mut (impl AsyncBufRead + Unpin),
+    ) -> RpcResult<Value> {
         match request.method.as_str() {
             "ping" => Ok(json!({
                 "version": env!("CARGO_PKG_VERSION"),
@@ -299,11 +303,15 @@ impl IpcServer {
                     .await
                     .map_err(RpcError::backend)?
             )),
-            "accounts.google.add" => self.add_google(parse_params(request.params)?).await,
+            "accounts.google.add" => self.add_google(parse_params(request.params)?, reader).await,
             "accounts.google.reconnect" => {
-                self.reconnect_google(parse_params(request.params)?).await
+                self.reconnect_google(parse_params(request.params)?, reader)
+                    .await
             }
-            "accounts.microsoft.add" => self.add_microsoft(parse_params(request.params)?).await,
+            "accounts.microsoft.add" => {
+                self.add_microsoft(parse_params(request.params)?, reader)
+                    .await
+            }
             "accounts.icloud.add" => self.add_icloud(parse_params(request.params)?).await,
             "accounts.remove" => self.remove_account(parse_params(request.params)?).await,
             "accounts.setEnabled" => {
@@ -396,7 +404,11 @@ impl IpcServer {
         }))
     }
 
-    async fn add_google(&self, parameters: AddGoogleParams) -> RpcResult<Value> {
+    async fn add_google(
+        &self,
+        parameters: AddGoogleParams,
+        reader: &mut (impl AsyncBufRead + Unpin),
+    ) -> RpcResult<Value> {
         let client_id = required_setting(
             parameters.client_id,
             self.config.google_client_id.clone(),
@@ -406,10 +418,12 @@ impl IpcServer {
             .client_secret
             .or_else(|| self.config.google_client_secret.clone())
             .filter(|value| !value.trim().is_empty());
-        let authorized =
-            google_oauth::authorize(&self.providers.http(), &client_id, client_secret.as_deref())
-                .await
-                .map_err(RpcError::backend)?;
+        let authorized = wait_for_authorization(
+            reader,
+            google_oauth::authorize(&self.providers.http(), &client_id, client_secret.as_deref()),
+        )
+        .await
+        .map_err(RpcError::backend)?;
         let account_id = format!("google:{}", authorized.remote_id);
         let account = self
             .account_for_upsert(
@@ -426,7 +440,11 @@ impl IpcServer {
         self.finish_account_add(account).await
     }
 
-    async fn reconnect_google(&self, parameters: AccountIdParams) -> RpcResult<Value> {
+    async fn reconnect_google(
+        &self,
+        parameters: AccountIdParams,
+        reader: &mut (impl AsyncBufRead + Unpin),
+    ) -> RpcResult<Value> {
         let account_id = parameters.account_id.trim().to_string();
         let account = self
             .database
@@ -455,10 +473,12 @@ impl IpcServer {
             .map_err(RpcError::backend)?
             .or_else(|| self.config.google_client_secret.clone())
             .filter(|value| !value.trim().is_empty());
-        let authorized =
-            google_oauth::authorize(&self.providers.http(), &client_id, client_secret.as_deref())
-                .await
-                .map_err(RpcError::backend)?;
+        let authorized = wait_for_authorization(
+            reader,
+            google_oauth::authorize(&self.providers.http(), &client_id, client_secret.as_deref()),
+        )
+        .await
+        .map_err(RpcError::backend)?;
 
         let expected_remote_id = account
             .config
@@ -495,7 +515,11 @@ impl IpcServer {
         self.finish_account_add(refreshed_account).await
     }
 
-    async fn add_microsoft(&self, parameters: AddMicrosoftParams) -> RpcResult<Value> {
+    async fn add_microsoft(
+        &self,
+        parameters: AddMicrosoftParams,
+        reader: &mut (impl AsyncBufRead + Unpin),
+    ) -> RpcResult<Value> {
         let client_id = required_setting(
             parameters.client_id,
             self.config.microsoft_client_id.clone(),
@@ -505,9 +529,12 @@ impl IpcServer {
             .tenant
             .filter(|value| !value.trim().is_empty())
             .unwrap_or_else(|| self.config.microsoft_tenant.clone());
-        let authorized = microsoft_oauth::authorize(&self.providers.http(), &client_id, &tenant)
-            .await
-            .map_err(RpcError::backend)?;
+        let authorized = wait_for_authorization(
+            reader,
+            microsoft_oauth::authorize(&self.providers.http(), &client_id, &tenant),
+        )
+        .await
+        .map_err(RpcError::backend)?;
         let account_id = format!("microsoft:{}", authorized.remote_id);
         let account = self
             .account_for_upsert(
@@ -1465,8 +1492,14 @@ fn validate_event_draft(mut draft: EventDraft) -> RpcResult<EventDraft> {
             "event end must be later than its start",
         ));
     }
-    if draft.preferences.reminder_minutes.is_some_and(|minutes| !(0..=40320).contains(&minutes)) {
-        return Err(RpcError::invalid_params("reminder must be between 0 and 40320 minutes before start"));
+    if draft
+        .preferences
+        .reminder_minutes
+        .is_some_and(|minutes| !(0..=40320).contains(&minutes))
+    {
+        return Err(RpcError::invalid_params(
+            "reminder must be between 0 and 40320 minutes before start",
+        ));
     }
     Ok(draft)
 }

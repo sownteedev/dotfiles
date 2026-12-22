@@ -154,9 +154,9 @@ Item {
         id: editorCard
 
         anchors.centerIn: parent
-        border.color: Config.alpha(Config.md3.on_surface, 0.09)
+        border.color: Config.appPopupOutline
         border.width: 1
-        color: Config.alpha(Config.md3.surface_container, Config.lightTheme ? 0.98 : 0.96)
+        color: Config.appPopupSurface
         height: Math.min(580, Math.max(500, root.height - 40))
         radius: Md3.shape.extraLarge
         scale: root.opened ? 1 : 0.96
@@ -651,6 +651,7 @@ Item {
         popupWidth: Math.min(420, editorCard.width - 24)
         popupY: root.calendarPopupY
         rightMargin: Math.round((root.width - editorCard.width) / 2) + 24
+        surfaceColor: Config.appPopupSurface
 
         onDismissed: root.calendarPopupOpen = false
         onItemSelected: item => {

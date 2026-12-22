@@ -5,6 +5,7 @@ import "../../"
 Rectangle {
     id: root
 
+    property bool animationReady: false
     readonly property real clampedValue: clampValue(value)
     property real dragValue: 0.0
     readonly property bool dragging: sliderMouse.pressed
@@ -16,6 +17,7 @@ Rectangle {
     property real peakValue: 0.0
     property real pendingValue: 0.0
     property bool pendingValueDirty: false
+    property bool pointerDragging: false
     property bool showCenterTick: false
     property bool showPeak: false
     property bool showThumbOnHover: false
@@ -23,7 +25,7 @@ Rectangle {
     property real trackHeight: 8
     property int updateInterval: 16
     property real value: 0.0
-    readonly property real visualValue: (dragging ? dragValue : clampedValue) / Math.max(0.001, maximumValue)
+    property real visualValue: (dragging ? dragValue : clampedValue) / Math.max(0.001, maximumValue)
 
     signal sliderMoved(real value)
 
@@ -55,6 +57,17 @@ Rectangle {
     Layout.fillWidth: true
     color: "transparent"
     height: 24
+
+    Behavior on visualValue {
+        enabled: root.animationReady && !root.pointerDragging
+
+        NumberAnimation {
+            duration: Config.animationDuration(180)
+            easing.type: Easing.OutCubic
+        }
+    }
+
+    Component.onCompleted: animationReady = true
 
     Rectangle {
         id: track
@@ -136,23 +149,34 @@ Rectangle {
     MouseArea {
         id: sliderMouse
 
+        property real pressX: 0
+
         anchors.fill: parent
         cursorShape: Qt.PointingHandCursor
         hoverEnabled: true
         preventStealing: true
 
-        onCanceled: root.discardPendingValue()
+        onCanceled: {
+            root.discardPendingValue();
+            root.pointerDragging = false;
+        }
         onPositionChanged: mouse => {
-            if (pressed)
+            if (pressed) {
+                if (mouse.x !== pressX)
+                    root.pointerDragging = true;
                 root.updateFromPointer(mouse.x);
+            }
         }
         onPressed: mouse => {
+            pressX = mouse.x;
+            root.pointerDragging = false;
             root.dragValue = root.clampedValue;
             root.updateFromPointer(mouse.x);
         }
         onReleased: {
             updateTimer.stop();
             root.emitPendingValue();
+            root.pointerDragging = false;
         }
     }
     Timer {

@@ -3,35 +3,57 @@ import ".."
 import QtQuick
 import QtQuick.Layouts
 
-Item {
+Rectangle {
     id: root
 
     default property alias contentData: controls.data
     property real controlWidth: 260
+    property bool firstInGroup: true
+    property real horizontalPadding: segmented ? Md3.settings.rowInset : Md3.spacing.xxs
     property string label: ""
+    property bool lastInGroup: true
     property string note: ""
+    property bool segmented: false
     property bool showDivider: true
     readonly property bool stacked: width < 560
 
     Layout.fillWidth: true
     Layout.minimumWidth: 0
-    implicitHeight: row.implicitHeight + Md3.spacing.md * 2
+    border.color: segmented ? Config.alpha(Config.md3.outline_variant, Config.lightTheme ? 0.34 : 0.20) : "transparent"
+    border.width: segmented ? 1 : 0
+    bottomLeftRadius: segmented ? (lastInGroup ? 18 : 4) : 0
+    bottomRightRadius: bottomLeftRadius
+    color: segmented ? Config.md3.surface_container_low : "transparent"
+    implicitHeight: row.implicitHeight + 2 * Md3.spacing.md + (segmented ? 2 * Md3.settings.verticalInset : 0)
     implicitWidth: 0
+    topLeftRadius: segmented ? (firstInGroup ? 18 : 4) : 0
+    topRightRadius: topLeftRadius
+
+    Behavior on bottomLeftRadius {
+        Md3NumberAnimation {
+            role: "microSpatial"
+        }
+    }
+    Behavior on topLeftRadius {
+        Md3NumberAnimation {
+            role: "microSpatial"
+        }
+    }
 
     GridLayout {
         id: row
 
         anchors.left: parent.left
-        anchors.leftMargin: Md3.spacing.xxs
+        anchors.leftMargin: root.horizontalPadding
         anchors.right: parent.right
-        anchors.rightMargin: Md3.spacing.xxs
-        anchors.top: parent.top
-        anchors.topMargin: Md3.spacing.md
+        anchors.rightMargin: root.horizontalPadding
+        anchors.verticalCenter: parent.verticalCenter
         columnSpacing: Md3.spacing.lg
         columns: root.stacked ? 1 : 2
         rowSpacing: Md3.spacing.sm
 
         SettingsLabelBlock {
+            Layout.alignment: Qt.AlignVCenter
             Layout.fillWidth: true
             Layout.preferredWidth: 0
             headline: root.label
@@ -40,6 +62,7 @@ Item {
         RowLayout {
             id: controls
 
+            Layout.alignment: Qt.AlignVCenter
             Layout.fillWidth: true
             Layout.maximumWidth: root.stacked ? Infinity : root.controlWidth
             Layout.minimumWidth: 0
@@ -49,9 +72,9 @@ Item {
     }
     Rectangle {
         anchors.bottom: parent.bottom
-        color: Config.alpha(Config.md3.outline_variant, 0.45)
+        color: Config.alpha(Config.md3.outline_variant, 0.32)
         height: 1
-        visible: root.showDivider
+        visible: root.showDivider && !root.segmented
         width: parent.width
     }
 }

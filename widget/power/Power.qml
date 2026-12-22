@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import "../../"
 import "../../components"
+import "../../service"
 
 PanelWindow {
     id: powerWindow
@@ -45,12 +46,12 @@ PanelWindow {
         {
             "actionIndex": 5,
             "label": "Log out",
-            "description": "Exit the Niri session",
+            "description": "Exit the " + CompositorService.name + " session",
             "icon": "system-log-out-symbolic",
             "accent": Config.md3.primary
         }
     ]
-    property var commands: [["poweroff"], ["reboot"], [], ["systemctl", "hibernate"], ["systemctl", "suspend"], ["niri", "msg", "action", "quit"]]
+    property var commands: [["poweroff"], ["reboot"], [], ["systemctl", "hibernate"], ["systemctl", "suspend"], CompositorService.logoutCommand]
     property bool menuOpen: false
     property int pendingActionIndex: -1
     readonly property var selectedAction: actions[contentRoot.activeIndex]

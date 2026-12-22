@@ -1,6 +1,8 @@
+pragma ComponentBehavior: Bound
 import "../../"
 import "../../components"
 import "../../service"
+import "umbriel" as Umbriel
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
@@ -10,12 +12,12 @@ FloatingWindow {
     id: root
 
     property bool active: false
-    property int activeNiriSection: 0
-    property int activePage: homePage
+    readonly property int activePage: pageLoader.page
     property int activeQuickshellSection: 0
     property int activeSecuritySection: 0
-    readonly property string activeSubtitle: activePage === homePage ? qsTr("Make your desktop feel like home") : activePage === 0 ? "Inspect and tune your Niri configuration" : activePage === 1 ? quickshellSectionSubtitles[activeQuickshellSection] : securitySectionSubtitles[activeSecuritySection]
-    readonly property string activeTitle: activePage === homePage ? qsTr("Home") : activePage === 0 ? niriSectionNames[activeNiriSection] : activePage === 1 ? quickshellSectionNames[activeQuickshellSection] : securitySectionNames[activeSecuritySection]
+    readonly property string activeSubtitle: activePage === catalog.page ? umbrielSection.subtitle : activePage === homePage ? qsTr("Make your desktop feel like home") : activePage === 1 ? quickshellSectionSubtitles[activeQuickshellSection] : securitySectionSubtitles[activeSecuritySection]
+    readonly property string activeTitle: activePage === catalog.page ? umbrielSection.title : activePage === homePage ? qsTr("Home") : activePage === 1 ? quickshellSectionNames[activeQuickshellSection] : securitySectionNames[activeSecuritySection]
+    property int activeUmbrielSection: 0
     property bool blurActive: false
     readonly property bool compactHeader: settingsContentWidth < 740
     readonly property bool compactHeight: Responsive.isCompactHeight(height)
@@ -23,15 +25,6 @@ FloatingWindow {
         var items = [];
         var index = 0;
 
-        for (index = 0; index < niriSectionNames.length; ++index) {
-            items.push({
-                "divider": false,
-                "icon": niriSectionIcons[index],
-                "page": 0,
-                "section": index,
-                "title": niriSectionNames[index]
-            });
-        }
         for (index = 0; index < quickshellSectionNames.length; ++index) {
             items.push({
                 "divider": index === 0,
@@ -41,6 +34,10 @@ FloatingWindow {
                 "title": quickshellSectionNames[index]
             });
         }
+        for (const link of catalog.links)
+            items.push(Object.assign({
+                divider: link.section === 0
+            }, link));
         for (index = 0; index < securitySectionNames.length; ++index) {
             items.push({
                 "divider": index === 0,
@@ -55,21 +52,17 @@ FloatingWindow {
     readonly property real compactSidebarWidth: compactViewport ? 80 : 84
     readonly property bool compactViewport: compactWidth || (Responsive.isMediumWidth(width) && compactHeight)
     readonly property bool compactWidth: Responsive.isCompactWidth(width)
-    readonly property real expandedSidebarWidth: width < 1100 ? 280 : 320
+    readonly property real expandedSidebarWidth: width < 1100 ? 248 : 268
     readonly property int homePage: 3
-    property bool niriExpanded: true
-    readonly property var niriSectionColors: [Config.md3.secondary, Config.md3.secondary, Config.md3.secondary, Config.md3.secondary, Config.md3.secondary, Config.md3.secondary, Config.md3.secondary]
-    readonly property var niriSectionIcons: ["input-keyboard-symbolic", "view-grid-symbolic", "input-mouse-symbolic", "media-playback-start-symbolic", "emblem-system-symbolic", "view-list-symbolic", "text-x-generic-symbolic"]
-    readonly property var niriSectionNames: [qsTr("Keybinds"), qsTr("Layout"), qsTr("Input"), qsTr("Animations"), qsTr("Behavior"), qsTr("Rules"), qsTr("Config files")]
-    readonly property var niriSectionSummaries: [qsTr("Keyboard shortcuts"), qsTr("Gaps, borders and workspaces"), qsTr("Keyboard, mouse and touchpad"), qsTr("Motion and transitions"), qsTr("Focus and window behavior"), qsTr("Window and layer rules"), qsTr("Advanced Niri configuration")]
-    property int pendingPage: homePage
+    property SectionLoader pageLoader: homeLoader
+    property SectionLoader pendingLoader: homeLoader
     property int pendingSection: 0
     property bool quickshellExpanded: true
     readonly property var quickshellSectionColors: [Config.md3.primary, Config.md3.primary, Config.md3.primary, Config.md3.primary, Config.md3.primary, Config.md3.primary, Config.md3.primary, Config.md3.primary, Config.md3.primary]
     readonly property var quickshellSectionIcons: ["preferences-desktop-theme-symbolic", "view-grid-symbolic", "system-search-symbolic", "preferences-system-notifications-symbolic", "preferences-desktop-wallpaper-symbolic", "camera-photo-symbolic", "network-workgroup-symbolic", "system-run-symbolic", "applications-engineering-symbolic"]
     readonly property var quickshellSectionNames: [qsTr("General"), qsTr("Bar & Panels"), qsTr("Launcher"), qsTr("Notifications"), qsTr("Wallpaper"), qsTr("Capture"), qsTr("Integrations"), qsTr("Startup & Services"), qsTr("Advanced")]
-    readonly property var quickshellSectionSubtitles: [qsTr("Configure shell appearance and localization"), qsTr("Choose bar density and visible modules"), qsTr("Tune providers, prefixes, and clipboard behavior"), qsTr("Control popups, history, rules, and Do Not Disturb"), qsTr("Configure wallpaper playback and colors"), qsTr("Configure screenshots and screen recording"), qsTr("Configure external services and integrations"), qsTr("Manage startup apps and background services"), qsTr("Tune performance, OSD, audio, and diagnostics")]
-    readonly property var quickshellSectionSummaries: [qsTr("Appearance, fonts and applications"), qsTr("Layout, position and widgets"), qsTr("Search, apps and clipboard"), qsTr("Popups, history and rules"), qsTr("Wallpapers, playback and colors"), qsTr("Screenshots and recording"), qsTr("Accounts and external services"), qsTr("Startup entries and systemd services"), qsTr("Performance, audio and diagnostics")]
+    readonly property var quickshellSectionSubtitles: [qsTr("Configure shell appearance and localization"), qsTr("Choose bar density and visible modules"), qsTr("Tune providers, prefixes, and clipboard behavior"), qsTr("Control popups, history, rules, and Do Not Disturb"), qsTr("Configure wallpaper playback and colors"), qsTr("Configure screenshots, the editor and screen recording"), qsTr("Configure external services and integrations"), qsTr("Manage startup apps and background services"), qsTr("Tune performance, OSD, audio, and diagnostics")]
+    readonly property var quickshellSectionSummaries: [qsTr("Appearance, fonts and applications"), qsTr("Layout, position and widgets"), qsTr("Search, apps and clipboard"), qsTr("Popups, history and rules"), qsTr("Wallpapers, playback and colors"), qsTr("Screenshots, editor and recording"), qsTr("Accounts and external services"), qsTr("Startup entries and systemd services"), qsTr("Performance, audio and diagnostics")]
     property bool resizeActive: false
     readonly property var searchItems: [
         {
@@ -78,55 +71,6 @@ FloatingWindow {
             "keywords": "overview appearance personalization desktop security",
             "page": homePage,
             "section": 0
-        },
-        {
-            "title": "Keybinds",
-            "group": "Niri",
-            "keywords": "keyboard shortcuts binds",
-            "page": 0,
-            "section": 0
-        },
-        {
-            "title": "Layout",
-            "group": "Niri",
-            "keywords": "gaps border shadow columns overview",
-            "page": 0,
-            "section": 1
-        },
-        {
-            "title": "Input",
-            "group": "Niri",
-            "keywords": "mouse touchpad keyboard trackpoint tablet",
-            "page": 0,
-            "section": 2
-        },
-        {
-            "title": "Animations",
-            "group": "Niri",
-            "keywords": "motion easing slowdown",
-            "page": 0,
-            "section": 3
-        },
-        {
-            "title": "Behavior",
-            "group": "Niri",
-            "keywords": "focus workspace cursor screenshot",
-            "page": 0,
-            "section": 4
-        },
-        {
-            "title": "Rules",
-            "group": "Niri",
-            "keywords": "window layer app rules",
-            "page": 0,
-            "section": 5
-        },
-        {
-            "title": "Config files",
-            "group": "Niri",
-            "keywords": "advanced kdl autostart environment",
-            "page": 0,
-            "section": 6
         },
         {
             "title": "General",
@@ -166,7 +110,7 @@ FloatingWindow {
         {
             "title": "Capture",
             "group": "Quickshell",
-            "keywords": "screenshot recording codec fps microphone",
+            "keywords": "capture screenshot editor notification annotation ocr recording codec fps microphone",
             "page": 1,
             "section": 5
         },
@@ -178,11 +122,18 @@ FloatingWindow {
             "section": 6
         },
         {
+            "title": "Startup & Services",
+            "group": "Quickshell",
+            "keywords": "startup autostart apps user system systemd daemon services",
+            "page": 1,
+            "section": 7
+        },
+        {
             "title": "Advanced",
             "group": "Quickshell",
             "keywords": "performance animation reduced motion osd audio diagnostics cache dependencies",
             "page": 1,
-            "section": 7
+            "section": 8
         },
         {
             "title": "Lock & Face",
@@ -201,7 +152,7 @@ FloatingWindow {
 
         // Searchable controls inside each page. These entries intentionally
         // point to their owning tab so a lazy-loaded page is opened first.
-        searchEntry("Shell font", "General · Fonts", "font typeface inter variable sf pro typography", 1, 0), searchEntry("Application font", "General · Fonts", "font gtk qt app application text", 1, 0), searchEntry("Application font size", "General · Fonts", "font size scale text", 1, 0), searchEntry("GTK theme", "General · Appearance", "gtk theme adw dark light application", 1, 0), searchEntry("Icon theme", "General · Appearance", "icons whitesur theme", 1, 0), searchEntry("Cursor theme", "General · Appearance", "cursor mouse pointer theme", 1, 0), searchEntry("Cursor size", "General · Appearance", "cursor mouse pointer size", 1, 0), searchEntry("Interactive terminal", "General · Default applications", "terminal blackbox black box update steamcmd", 1, 0), searchEntry("Folder editor", "General · Default applications", "editor neovide vscode code launcher folder", 1, 0), searchEntry("Qt widget style", "General · Qt integration", "qt qt5 qt6 widget style controls", 1, 0), searchEntry("Qt color scheme", "General · Qt integration", "qt dark light color scheme palette", 1, 0), searchEntry("Standard dialogs", "General · Qt integration", "qt file picker dialog native", 1, 0), searchEntry("Panel blur", "General · Surface blur", "blur transparency opacity panel bar launcher osd notification settings", 1, 0), searchEntry("Panel shadows", "General · Shadows", "shadow blur opacity spread offset panel", 1, 0), searchEntry("Component shadows", "General · Shadows", "shadow blur opacity spread offset component", 1, 0), searchEntry("24-hour time format", "General · Date & time", "clock time date 12 24 hour", 1, 0), searchEntry("Temperature unit", "General · Date & time", "weather temperature celsius fahrenheit c f", 1, 0), searchEntry("Bar height", "Bar & Panels · Layout", "bar panel height size px", 1, 1), searchEntry("Bar density", "Bar & Panels · Layout", "bar panel density compact spacing", 1, 1), searchEntry("Active application", "Bar & Panels · Left and center", "bar app window title active", 1, 1), searchEntry("Media module", "Bar & Panels · Left and center", "bar media music player mpris", 1, 1), searchEntry("Workspace module", "Bar & Panels · Left and center", "bar workspace niri", 1, 1), searchEntry("System tray", "Bar & Panels · Status area", "bar tray systray status icon", 1, 1), searchEntry("Weather module", "Bar & Panels · Status area", "bar weather temperature forecast", 1, 1), searchEntry("Clock and date", "Bar & Panels · Status area", "bar clock date time calendar", 1, 1), searchEntry("Maximum launcher results", "Launcher · Search", "launcher search results limit count", 1, 2), searchEntry("Fuzzy matching", "Launcher · Search", "launcher search fuzzy matching", 1, 2), searchEntry("Automatic clipboard paste", "Launcher · Search", "launcher clipboard paste enter", 1, 2), searchEntry("Emoji and Unicode provider", "Launcher · Providers", "launcher emoji unicode symbols characters", 1, 2), searchEntry("GIF search provider", "Launcher · Providers", "launcher gif klipy search", 1, 2), searchEntry("Sticker search provider", "Launcher · Providers", "launcher sticker klipy search", 1, 2), searchEntry("Clipboard prefix", "Launcher · Prefixes", "launcher clipboard prefix", 1, 2), searchEntry("Calculator prefix", "Launcher · Prefixes", "launcher calculator math prefix", 1, 2), searchEntry("Maximum visible notifications", "Notifications · Popups", "notification popup visible limit count", 1, 3), searchEntry("Notification position", "Notifications · Popups", "notification popup position top bottom left right", 1, 3), searchEntry("Fullscreen notifications", "Notifications · Popups", "notification fullscreen game application", 1, 3), searchEntry("Lock screen privacy", "Notifications · Popups", "notification lock screen privacy content", 1, 3), searchEntry("Notification timeout", "Notifications · Timeouts", "notification timeout low normal critical duration", 1, 3), searchEntry("Do Not Disturb schedule", "Notifications · Do Not Disturb", "notification dnd schedule start end", 1, 3), searchEntry("Notification history limit", "Notifications · History", "notification history limit storage", 1, 3), searchEntry("Image wallpaper folder", "Wallpaper · Library", "wallpaper image folder directory", 1, 4), searchEntry("Video wallpaper folder", "Wallpaper · Library", "wallpaper video live folder directory", 1, 4), searchEntry("Wallpaper scaling mode", "Wallpaper · Playback", "wallpaper scale fit crop stretch", 1, 4), searchEntry("Wallpaper engine FPS", "Wallpaper · Playback", "wallpaper engine fps performance battery", 1, 4), searchEntry("Wallpaper transition", "Wallpaper · Playback", "wallpaper animation transition duration", 1, 4), searchEntry("Pause wallpaper fullscreen", "Wallpaper · Playback", "wallpaper pause fullscreen", 1, 4), searchEntry("Generate dynamic colors", "Wallpaper · Matugen", "wallpaper matugen dynamic colors theme", 1, 4), searchEntry("Animate shell colors", "Wallpaper · Matugen", "wallpaper matugen animate colors transition", 1, 4), searchEntry("Screenshot folder", "Capture · Storage", "screenshot capture image folder path", 1, 5), searchEntry("Recording folder", "Capture · Storage", "screen recording video folder path", 1, 5), searchEntry("Default editor tool", "Capture · Screenshot", "screenshot editor tool select crop blur annotate", 1, 5), searchEntry("After capture", "Capture · Screenshot", "screenshot after capture copy edit save", 1, 5), searchEntry("Image format", "Capture · Screenshot", "screenshot png jpg webp format", 1, 5), searchEntry("Image quality", "Capture · Screenshot", "screenshot image quality compression", 1, 5), searchEntry("Capture area", "Capture · Recording", "recording capture area screen region", 1, 5), searchEntry("Frame rate", "Capture · Encoding", "recording fps frame rate", 1, 5), searchEntry("Recording codec", "Capture · Encoding", "recording codec h264 h265 vp9", 1, 5), searchEntry("Record microphone", "Capture · Behavior", "recording microphone audio source", 1, 5), searchEntry("Weather location", "Integrations · Weather", "weather location coordinates", 1, 6), searchEntry("OpenWeatherMap API key", "Integrations · Weather", "weather openweathermap api key", 1, 6), searchEntry("Google Tasks", "Integrations · Productivity", "google tasks todo calendar account sync", 1, 6), searchEntry("KLIPY API key", "Integrations · Launcher", "klipy gif sticker api key", 1, 6), searchEntry("Tailscale integration", "Integrations · Network", "tailscale vpn online peers bar", 1, 6), searchEntry("Startup & Services", "Startup & Services", "startup autostart user system services daemon systemd enable disable", 1, 7), searchEntry("Animation scale", "Advanced · Motion", "advanced animation scale speed", 1, 8), searchEntry("Reduce motion", "Advanced · Motion", "advanced reduced motion animation accessibility", 1, 8), searchEntry("Low-power rendering", "Advanced · Motion", "advanced low power performance rendering", 1, 8), searchEntry("Enable OSD", "Advanced · OSD and audio", "advanced osd volume microphone brightness", 1, 8), searchEntry("OSD duration", "Advanced · OSD and audio", "advanced osd duration timeout", 1, 8), searchEntry("Maximum volume", "Advanced · OSD and audio", "advanced audio volume maximum", 1, 8), searchEntry("Cache", "Advanced · Diagnostics", "advanced cache diagnostics data cleanup", 1, 8), searchEntry("Keybind search", "Niri · Keybinds", "niri keybind shortcut keyboard action", 0, 0), searchEntry("Gaps", "Niri · Layout", "niri layout gaps spacing", 0, 1), searchEntry("Borders", "Niri · Layout", "niri layout border width radius color", 0, 1), searchEntry("Shadow", "Niri · Layout", "niri layout shadow blur spread", 0, 1), searchEntry("Keyboard layout", "Niri · Input", "niri input keyboard layout", 0, 2), searchEntry("Touchpad", "Niri · Input", "niri input touchpad tap scroll", 0, 2), searchEntry("Animation engine", "Niri · Animations", "niri animation speed transition", 0, 3), searchEntry("Focus follows pointer", "Niri · Behavior", "niri focus pointer mouse", 0, 4), searchEntry("Hot corners", "Niri · Behavior", "niri hot corner gesture", 0, 4), searchEntry("Cursor behavior", "Niri · Behavior", "niri cursor theme size hide typing", 0, 4), searchEntry("Face authentication", "Lock & Face · Unlock", "security lock face howdy authentication", 2, 0), searchEntry("Camera device", "Lock & Face · Camera", "security face camera device webcam", 2, 0), searchEntry("Face models", "Lock & Face · Models", "security face model enroll", 2, 0), searchEntry("Greeter session", "Lock & Face · Greeter", "security greetd greeter session", 2, 0), searchEntry("Lock screen privacy", "Lock & Face · Notifications", "security lock notification privacy", 2, 0), searchEntry("Idle management", "Idle & Power · Policy", "power idle swayidle timeout", 2, 1), searchEntry("Lock before sleep", "Idle & Power · Schedule", "power sleep lock suspend", 2, 1), searchEntry("Display off timeout", "Idle & Power · Schedule", "power display off screen timeout", 2, 1), searchEntry("Dim before display off", "Idle & Power · Dimming", "power dim brightness display", 2, 1), searchEntry("Caffeine", "Idle & Power · Caffeine", "power caffeine prevent sleep awake", 2, 1)]
+        searchEntry("Shell font", "General · Fonts", "font typeface inter variable sf pro typography", 1, 0), searchEntry("Application font", "General · Fonts", "font gtk qt app application text", 1, 0), searchEntry("Application font size", "General · Fonts", "font size scale text", 1, 0), searchEntry("GTK theme", "General · Appearance", "gtk theme adw dark light application", 1, 0), searchEntry("Icon theme", "General · Appearance", "icons whitesur theme", 1, 0), searchEntry("Cursor theme", "General · Appearance", "cursor mouse pointer theme", 1, 0), searchEntry("Cursor size", "General · Appearance", "cursor mouse pointer size", 1, 0), searchEntry("Interactive terminal", "General · Default applications", "terminal blackbox black box update steamcmd", 1, 0), searchEntry("Folder editor", "General · Default applications", "editor neovide vscode code launcher folder", 1, 0), searchEntry("Qt widget style", "General · Qt integration", "qt qt5 qt6 widget style controls", 1, 0), searchEntry("Qt color scheme", "General · Qt integration", "qt dark light color scheme palette", 1, 0), searchEntry("Standard dialogs", "General · Qt integration", "qt file picker dialog native", 1, 0), searchEntry("Panel blur", "General · Surface blur", "blur transparency opacity panel bar launcher osd notification settings", 1, 0), searchEntry("Panel shadows", "General · Shadows", "shadow blur opacity spread offset panel", 1, 0), searchEntry("Component shadows", "General · Shadows", "shadow blur opacity spread offset component", 1, 0), searchEntry("24-hour time format", "General · Date & time", "clock time date 12 24 hour", 1, 0), searchEntry("Temperature unit", "General · Date & time", "weather temperature celsius fahrenheit c f", 1, 0), searchEntry("Bar height", "Bar & Panels · Layout", "bar panel height size px", 1, 1), searchEntry("Bar density", "Bar & Panels · Layout", "bar panel density compact spacing", 1, 1), searchEntry("Active application", "Bar & Panels · Left and center", "bar app window title active", 1, 1), searchEntry("Media module", "Bar & Panels · Left and center", "bar media music player mpris", 1, 1), searchEntry("Workspace module", "Bar & Panels · Left and center", "bar workspace umbriel", 1, 1), searchEntry("System tray", "Bar & Panels · Status area", "bar tray systray status icon", 1, 1), searchEntry("Weather module", "Bar & Panels · Status area", "bar weather temperature forecast", 1, 1), searchEntry("Clock and date", "Bar & Panels · Status area", "bar clock date time calendar", 1, 1), searchEntry("Maximum launcher results", "Launcher · Search", "launcher search results limit count", 1, 2), searchEntry("Fuzzy matching", "Launcher · Search", "launcher search fuzzy matching", 1, 2), searchEntry("Automatic clipboard paste", "Launcher · Search", "launcher clipboard paste enter", 1, 2), searchEntry("Emoji and Unicode provider", "Launcher · Providers", "launcher emoji unicode symbols characters", 1, 2), searchEntry("GIF search provider", "Launcher · Providers", "launcher gif klipy search", 1, 2), searchEntry("Sticker search provider", "Launcher · Providers", "launcher sticker klipy search", 1, 2), searchEntry("Clipboard prefix", "Launcher · Prefixes", "launcher clipboard prefix", 1, 2), searchEntry("Calculator prefix", "Launcher · Prefixes", "launcher calculator math prefix", 1, 2), searchEntry("Maximum visible notifications", "Notifications · Popups", "notification popup visible limit count", 1, 3), searchEntry("Notification position", "Notifications · Popups", "notification popup position top bottom left right", 1, 3), searchEntry("Fullscreen notifications", "Notifications · Popups", "notification fullscreen game application", 1, 3), searchEntry("Lock screen privacy", "Notifications · Popups", "notification lock screen privacy content", 1, 3), searchEntry("Notification timeout", "Notifications · Timeouts", "notification timeout low normal critical duration", 1, 3), searchEntry("Do Not Disturb schedule", "Notifications · Do Not Disturb", "notification dnd schedule start end", 1, 3), searchEntry("Notification history limit", "Notifications · History", "notification history limit storage", 1, 3), searchEntry("Image wallpaper folder", "Wallpaper · Library", "wallpaper image folder directory", 1, 4), searchEntry("Video wallpaper folder", "Wallpaper · Library", "wallpaper video live folder directory", 1, 4), searchEntry("Wallpaper scaling mode", "Wallpaper · Playback", "wallpaper scale fit crop stretch", 1, 4), searchEntry("Wallpaper engine FPS", "Wallpaper · Playback", "wallpaper engine fps performance battery", 1, 4), searchEntry("Wallpaper transition", "Wallpaper · Playback", "wallpaper animation transition duration", 1, 4), searchEntry("Pause wallpaper fullscreen", "Wallpaper · Playback", "wallpaper pause fullscreen", 1, 4), searchEntry("Generate dynamic colors", "Wallpaper · Matugen", "wallpaper matugen dynamic colors theme", 1, 4), searchEntry("Animate shell colors", "Wallpaper · Matugen", "wallpaper matugen animate colors transition", 1, 4), searchEntry("Screenshots", "Capture · Umbriel", "capture print region modifier move resize border width dim opacity selection dimensions hint freeze confirm clipboard save path folder png", 1, 5), searchEntry("Screenshot Editor", "Capture", "screenshot annotation ocr default editor tool image format quality filename folder", 1, 5), searchEntry("After capture", "Capture · Screenshot Editor", "screenshot notification open editor silent", 1, 5), searchEntry("Recording folder", "Capture · Storage", "screen recording video folder path", 1, 5), searchEntry("Capture area", "Capture", "recording capture area screen region", 1, 5), searchEntry("Frame rate", "Capture · Encoding", "recording fps frame rate", 1, 5), searchEntry("Recording codec", "Capture · Encoding", "recording codec h264 h265 vp9", 1, 5), searchEntry("Record microphone", "Capture · Behavior", "recording microphone audio source", 1, 5), searchEntry("Weather location", "Integrations · Weather", "weather location coordinates", 1, 6), searchEntry("OpenWeatherMap API key", "Integrations · Weather", "weather openweathermap api key", 1, 6), searchEntry("Google Tasks", "Integrations · Productivity", "google tasks todo calendar account sync", 1, 6), searchEntry("KLIPY API key", "Integrations · Launcher", "klipy gif sticker api key", 1, 6), searchEntry("Tailscale integration", "Integrations · Network", "tailscale vpn online peers bar", 1, 6), searchEntry("Startup & Services", "Startup & Services", "startup autostart user system services daemon systemd enable disable", 1, 7), searchEntry("Animation scale", "Advanced · Motion", "advanced animation scale speed", 1, 8), searchEntry("Reduce motion", "Advanced · Motion", "advanced reduced motion animation accessibility", 1, 8), searchEntry("Low-power rendering", "Advanced · Motion", "advanced low power performance rendering", 1, 8), searchEntry("Enable OSD", "Advanced · OSD and audio", "advanced osd volume microphone brightness", 1, 8), searchEntry("OSD duration", "Advanced · OSD and audio", "advanced osd duration timeout", 1, 8), searchEntry("Maximum volume", "Advanced · OSD and audio", "advanced audio volume maximum", 1, 8), searchEntry("Cache", "Advanced · Diagnostics", "advanced cache diagnostics data cleanup", 1, 8), searchEntry("Face authentication", "Lock & Face · Unlock", "security lock face howdy authentication", 2, 0), searchEntry("Camera device", "Lock & Face · Camera", "security face camera device webcam", 2, 0), searchEntry("Face models", "Lock & Face · Models", "security face model enroll", 2, 0), searchEntry("Greeter session", "Lock & Face · Greeter", "security greetd greeter session", 2, 0), searchEntry("Lock screen privacy", "Lock & Face · Notifications", "security lock notification privacy", 2, 0), searchEntry("Idle management", "Idle & Power · Policy", "power idle swayidle timeout", 2, 1), searchEntry("Lock before sleep", "Idle & Power · Schedule", "power sleep lock suspend", 2, 1), searchEntry("Display off timeout", "Idle & Power · Schedule", "power display off screen timeout", 2, 1), searchEntry("Dim before display off", "Idle & Power · Dimming", "power dim brightness display", 2, 1), searchEntry("Caffeine", "Idle & Power · Caffeine", "power caffeine prevent sleep awake", 2, 1)]
     property bool securityExpanded: true
     readonly property var securitySectionColors: [Config.md3.tertiary, Config.md3.tertiary]
     readonly property var securitySectionIcons: ["avatar-default-symbolic", "power-profile-balanced-symbolic"]
@@ -218,6 +169,8 @@ FloatingWindow {
     }
     readonly property real sidebarTargetWidth: sidebarExpanded ? expandedSidebarWidth : compactSidebarWidth
     property real sidebarWidth: sidebarTargetWidth
+    property bool umbrielExpanded: true
+    readonly property var umbrielSection: catalog.items[activeUmbrielSection]
 
     signal dismissed
 
@@ -237,15 +190,6 @@ FloatingWindow {
         SettingsHubService.endEditorSession();
         dismissed();
     }
-    function legacyQuickshellSection() {
-        if (activeQuickshellSection === 4)
-            return 1;
-        if (activeQuickshellSection === 5)
-            return 2;
-        if (activeQuickshellSection === 6)
-            return 3;
-        return 0;
-    }
     function openSettings() {
         var targetScreen = StateManager.resolvePanelScreen();
         if (targetScreen)
@@ -254,12 +198,11 @@ FloatingWindow {
         blurActive = false;
         resizeIdleTimer.stop();
         resizeActive = false;
-        sectionTransition.stop();
-        pageFrame.opacity = 1;
-        pageFrame.x = 0;
+        pageSlide.stop();
+        pageOffset.x = 0;
         if (!active) {
-            activePage = homePage;
-            pendingPage = homePage;
+            pageLoader = homeLoader;
+            pendingLoader = homeLoader;
             pendingSection = 0;
             sidebarFlickable.contentY = 0;
         }
@@ -272,25 +215,6 @@ FloatingWindow {
         if (!FaceAuthService.initialized)
             FaceAuthService.refresh();
     }
-    function pageSource() {
-        if (activePage === homePage)
-            return "SettingsHomePage.qml";
-        if (activePage === 0)
-            return "NiriSettingsPage.qml";
-        if (activePage === 2)
-            return activeSecuritySection === 0 ? "SecuritySettingsPage.qml" : "IdlePowerSettingsPage.qml";
-        if (activeQuickshellSection === 1)
-            return "BarSettingsPage.qml";
-        if (activeQuickshellSection === 2)
-            return "LauncherSettingsPage.qml";
-        if (activeQuickshellSection === 3)
-            return "NotificationSettingsPage.qml";
-        if (activeQuickshellSection === 7)
-            return "StartupServicesPage.qml";
-        if (activeQuickshellSection === 8)
-            return "AdvancedSettingsPage.qml";
-        return "QuickshellSettingsPage.qml";
-    }
     function searchEntry(title, group, keywords, page, section) {
         return {
             "group": group,
@@ -301,21 +225,50 @@ FloatingWindow {
         };
     }
     function sectionColor(page, section) {
-        if (page === 0)
-            return niriSectionColors[section];
+        if (page === catalog.page)
+            return Config.md3.secondary;
         if (page === 1)
             return quickshellSectionColors[section];
         return securitySectionColors[section];
     }
-    function switchSection(page, section) {
-        var currentSection = page === homePage ? 0 : page === 0 ? activeNiriSection : page === 1 ? activeQuickshellSection : activeSecuritySection;
-        if (activePage === page && currentSection === section)
+    function sectionIndex(page) {
+        if (page === catalog.page)
+            return activeUmbrielSection;
+        return page === homePage ? 0 : page === 1 ? activeQuickshellSection : activeSecuritySection;
+    }
+    function showPendingPage() {
+        if (!visible || pendingLoader.status !== Loader.Ready)
             return;
-
-        pendingPage = page;
-        pendingSection = section;
-        sectionTransition.stop();
-        sectionTransition.restart();
+        if (pendingLoader === pageLoader && sectionIndex(activePage) === pendingSection)
+            return;
+        if (pendingLoader === umbrielLoader) {
+            if (!UmbrielService.connected && !UmbrielService.error)
+                return;
+            activeUmbrielSection = pendingSection;
+        } else if (pendingLoader.page === 1) {
+            activeQuickshellSection = pendingSection;
+        } else if (pendingLoader.page === 2) {
+            activeSecuritySection = pendingSection;
+        }
+        pageLoader = pendingLoader;
+        pageSlide.restart();
+    }
+    function switchSection(page, section) {
+        let target = homeLoader;
+        if (page === 1)
+            target = quickshellPages.itemAt(section) || homeLoader;
+        else if (page === 2)
+            target = securityPages.itemAt(section) || homeLoader;
+        else if (page === catalog.page) {
+            target = umbrielLoader;
+            if (!catalog.items[section])
+                section = 0;
+            if (pendingLoader !== umbrielLoader && pageLoader !== umbrielLoader)
+                UmbrielService.refresh(!UmbrielService.revision);
+        }
+        pendingSection = target === homeLoader ? 0 : section;
+        pendingLoader = target;
+        showPendingPage();
     }
 
     color: "transparent"
@@ -326,8 +279,8 @@ FloatingWindow {
     visible: false
 
     BackgroundEffect.blurRegion: Region {
-        item: Config.shellBlurSettingsEnabled && root.blurActive ? panelBlurRegion : null
-        radius: panel.radius
+        item: null
+        radius: 0
     }
     Behavior on sidebarWidth {
         enabled: !root.resizeActive
@@ -360,6 +313,10 @@ FloatingWindow {
             resizeIdleTimer.restart();
     }
 
+    Umbriel.Sections {
+        id: catalog
+    }
+
     // Match Calendar's entrance; retain the acquired blur until the surface closes.
     Timer {
         id: blurAcquireTimer
@@ -380,53 +337,15 @@ FloatingWindow {
 
         onTriggered: root.resizeActive = false
     }
-    SequentialAnimation {
-        id: sectionTransition
+    NumberAnimation {
+        id: pageSlide
 
-        ParallelAnimation {
-            NumberAnimation {
-                duration: Config.animationDuration(85)
-                easing.type: Easing.InQuad
-                property: "opacity"
-                target: pageFrame
-                to: 0
-            }
-            NumberAnimation {
-                duration: Config.animationDuration(85)
-                easing.type: Easing.InQuad
-                property: "x"
-                target: pageFrame
-                to: 10
-            }
-        }
-        ScriptAction {
-            script: {
-                root.activePage = root.pendingPage;
-                if (root.pendingPage === 0)
-                    root.activeNiriSection = root.pendingSection;
-                else if (root.pendingPage === 1)
-                    root.activeQuickshellSection = root.pendingSection;
-                else if (root.pendingPage === 2)
-                    root.activeSecuritySection = root.pendingSection;
-                pageFrame.x = -10;
-            }
-        }
-        ParallelAnimation {
-            NumberAnimation {
-                duration: Config.animationDuration(175)
-                easing.type: Easing.OutCubic
-                property: "opacity"
-                target: pageFrame
-                to: 1
-            }
-            NumberAnimation {
-                duration: Config.animationDuration(175)
-                easing.type: Easing.OutCubic
-                property: "x"
-                target: pageFrame
-                to: 0
-            }
-        }
+        duration: Config.animationDuration(175)
+        easing.type: Easing.OutCubic
+        from: -10
+        property: "x"
+        target: pageOffset
+        to: 0
     }
     Item {
         id: panelBlurRegion
@@ -537,10 +456,10 @@ FloatingWindow {
 
         anchors.fill: parent
         clip: true
-        color: Config.shellBlurSettingsEnabled && !root.maximized ? Config.alpha(Config.md3.background, Config.lightTheme ? Config.shellBlurPanelOpacityLight : Config.shellBlurPanelOpacityDark) : Config.md3.background
+        color: Config.md3.surface
         focus: true
         opacity: root.active ? 1 : 0
-        radius: root.maximized ? 0 : root.compactViewport ? 22 : 26
+        radius: root.maximized ? 0 : Md3.appWindowRadius
         scale: root.active ? 1 : 0.975
 
         Behavior on opacity {
@@ -556,15 +475,24 @@ FloatingWindow {
 
         Keys.onPressed: event => {
             if (event.key === Qt.Key_Escape) {
-                root.closeSettings();
+                if (root.pageLoader !== umbrielLoader || !umbrielLoader.item?.goBack())
+                    root.closeSettings();
                 event.accepted = true;
             }
         }
 
         MouseArea {
-            anchors.fill: parent
+            readonly property Item editor: panel.Window.activeFocusItem
 
-            onClicked: panel.forceActiveFocus(Qt.MouseFocusReason)
+            anchors.fill: parent
+            enabled: editor instanceof TextInput || editor instanceof TextEdit
+            z: 1
+
+            onPressed: mouse => {
+                mouse.accepted = false;
+                if (!editor.contains(editor.mapFromItem(panel, mouse.x, mouse.y)))
+                    panel.forceActiveFocus(Qt.MouseFocusReason);
+            }
         }
         RowLayout {
             anchors.fill: parent
@@ -573,7 +501,7 @@ FloatingWindow {
             Rectangle {
                 id: sidebarPanel
 
-                readonly property real contentInset: 10 + 6 * root.sidebarProgress
+                readonly property real contentInset: 10 + 4 * root.sidebarProgress
 
                 Layout.fillHeight: true
                 Layout.maximumWidth: root.sidebarWidth
@@ -581,7 +509,7 @@ FloatingWindow {
                 Layout.preferredWidth: root.sidebarWidth
                 bottomLeftRadius: panel.radius
                 clip: true
-                color: Config.alpha(Config.md3.surface_container_low, 0.72)
+                color: Config.md3.surface_container_lowest
                 topLeftRadius: panel.radius
 
                 ColumnLayout {
@@ -589,46 +517,55 @@ FloatingWindow {
                     spacing: 0
 
                     Item {
-                        Layout.bottomMargin: root.compactViewport ? 6 : 10
+                        Layout.bottomMargin: root.compactViewport ? 6 : 8
                         Layout.fillWidth: true
                         Layout.leftMargin: sidebarPanel.contentInset
                         Layout.preferredHeight: 52
                         Layout.rightMargin: sidebarPanel.contentInset
                         Layout.topMargin: sidebarPanel.contentInset
 
+                        MouseArea {
+                            acceptedButtons: Qt.LeftButton
+                            anchors.fill: parent
+
+                            onDoubleClicked: root.maximized = !root.maximized
+                            onPressed: root.startSystemMove()
+                        }
                         Column {
                             id: sidebarHeaderTitle
 
                             anchors.left: settingsAppIcon.right
                             anchors.leftMargin: 10
-                            anchors.right: parent.right
+                            anchors.right: collapseSidebarBtn.left
+                            anchors.rightMargin: 6
                             anchors.verticalCenter: parent.verticalCenter
                             opacity: root.sidebarExpanded ? Math.max(0, Math.min(1, (root.sidebarProgress - 0.55) / 0.45)) : Math.max(0, Math.min(1, (root.sidebarProgress - 0.78) / 0.22))
-                            spacing: 2
+                            spacing: 1
                             visible: opacity > 0
 
                             Text {
                                 color: Config.md3.on_surface
                                 font.family: Config.fontName
-                                font.pixelSize: 20
+                                font.letterSpacing: -0.2
+                                font.pixelSize: 18
                                 font.weight: Font.DemiBold
-                                text: "Settings"
+                                text: qsTr("Settings")
                             }
                             Text {
-                                color: Config.alpha(Config.md3.on_surface, 0.55)
+                                color: Config.md3.on_surface_variant
                                 font.family: Config.fontName
                                 font.pixelSize: 11
-                                text: "Niri & Quickshell"
+                                text: "SownteeShell"
                             }
                         }
                         SownteeAppIcon {
                             id: settingsAppIcon
 
                             anchors.verticalCenter: parent.verticalCenter
-                            height: 40
+                            height: 36
                             kind: "settings"
                             scale: settingsIconMouse.pressed ? 0.94 : settingsIconMouse.containsMouse ? 1.04 : 1
-                            width: 40
+                            width: 36
                             x: Math.round((1 - root.sidebarProgress) * ((parent.width - width) / 2))
 
                             Behavior on scale {
@@ -646,6 +583,50 @@ FloatingWindow {
                                 hoverEnabled: true
 
                                 onClicked: root.sidebarExpanded = !root.sidebarExpanded
+                            }
+                            Md3ToolTip {
+                                text: root.sidebarExpanded ? qsTr("Switch to compact rail") : qsTr("Expand sidebar")
+                                visible: settingsIconMouse.containsMouse
+                            }
+                        }
+                        Rectangle {
+                            id: collapseSidebarBtn
+
+                            Accessible.name: qsTr("Collapse sidebar")
+                            Accessible.role: Accessible.Button
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            color: collapseBtnMouse.pressed ? Config.md3.surface_container_highest : collapseBtnMouse.containsMouse ? Config.md3.surface_container_high : "transparent"
+                            height: 34
+                            opacity: sidebarHeaderTitle.opacity
+                            radius: 10
+                            visible: opacity > 0.1
+                            width: 34
+
+                            Behavior on color {
+                                Md3ColorAnimation {
+                                    role: "state"
+                                }
+                            }
+
+                            Md3Icon {
+                                anchors.centerIn: parent
+                                color: collapseBtnMouse.containsMouse ? Config.md3.on_surface : Config.md3.on_surface_variant
+                                name: "go-previous-symbolic"
+                                size: 20
+                            }
+                            MouseArea {
+                                id: collapseBtnMouse
+
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                hoverEnabled: true
+
+                                onClicked: root.sidebarExpanded = false
+                            }
+                            Md3ToolTip {
+                                text: qsTr("Compact rail")
+                                visible: collapseBtnMouse.containsMouse
                             }
                         }
                     }
@@ -678,7 +659,7 @@ FloatingWindow {
                                 opacity: root.sidebarExpanded ? Math.max(0, Math.min(1, (0.35 - root.sidebarProgress) / 0.35)) : Math.max(0, Math.min(1, (0.45 - root.sidebarProgress) / 0.45))
                                 spacing: 4
                                 visible: opacity > 0
-                                width: Math.max(0, root.compactSidebarWidth - 20)
+                                width: Math.max(0, root.compactSidebarWidth - 16)
 
                                 SettingsNavButton {
                                     Layout.fillWidth: true
@@ -704,20 +685,20 @@ FloatingWindow {
 
                                         Rectangle {
                                             Layout.alignment: Qt.AlignHCenter
-                                            Layout.bottomMargin: 2
+                                            Layout.bottomMargin: 4
                                             Layout.preferredHeight: 1
                                             Layout.preferredWidth: 32
-                                            Layout.topMargin: 2
-                                            color: Config.alpha(Config.md3.on_surface, 0.12)
+                                            Layout.topMargin: 4
+                                            color: Config.alpha(Config.md3.outline_variant, 0.42)
                                             visible: modelData.divider
                                         }
                                         SettingsNavButton {
                                             Layout.fillWidth: true
-                                            active: root.activePage === modelData.page && (modelData.page === 0 ? root.activeNiriSection === modelData.section : modelData.page === 1 ? root.activeQuickshellSection === modelData.section : root.activeSecuritySection === modelData.section)
+                                            active: root.activePage === modelData.page && root.sectionIndex(modelData.page) === modelData.section
                                             compact: true
                                             dense: true
                                             iconColor: root.sectionColor(modelData.page, modelData.section)
-                                            iconForegroundColor: modelData.page === 0 ? Config.md3.on_secondary : modelData.page === 1 ? Config.md3.on_primary : Config.md3.on_tertiary
+                                            iconForegroundColor: modelData.page === catalog.page ? Config.md3.on_secondary : modelData.page === 1 ? Config.md3.on_primary : Config.md3.on_tertiary
                                             iconName: modelData.icon
                                             indented: false
                                             rail: true
@@ -733,107 +714,78 @@ FloatingWindow {
 
                                 anchors.left: parent.left
                                 opacity: root.sidebarExpanded ? Math.max(0, Math.min(1, (root.sidebarProgress - 0.45) / 0.55)) : Math.max(0, Math.min(1, (root.sidebarProgress - 0.78) / 0.22))
-                                spacing: Md3.spacing.sm
+                                spacing: 4
                                 visible: opacity > 0
-                                width: Math.max(0, root.expandedSidebarWidth - 32)
+                                width: Math.max(0, root.expandedSidebarWidth - 28)
 
                                 SettingsSearch {
-                                    Layout.bottomMargin: 6
+                                    Layout.bottomMargin: 10
                                     Layout.fillWidth: true
-                                    items: root.searchItems
+                                    items: root.searchItems.concat(catalog.searchItems)
 
-                                    onProfileClicked: root.sidebarExpanded = !root.sidebarExpanded
+                                    onProfileClicked: root.switchSection(1, 0)
                                     onSelected: (page, section) => root.switchSection(page, section)
                                 }
                                 SettingsNavButton {
                                     Layout.fillWidth: true
                                     active: root.activePage === root.homePage
-                                    compact: false
-                                    iconColor: Config.md3.primary
-                                    iconForegroundColor: Config.md3.on_primary
                                     iconName: "home"
-                                    rail: false
                                     text: qsTr("Home")
 
                                     onClicked: root.switchSection(root.homePage, 0)
                                 }
-                                SettingsNavButton {
+                                Rectangle {
+                                    Layout.bottomMargin: 6
                                     Layout.fillWidth: true
-                                    active: root.activePage === 0 && !root.niriExpanded
-                                    compact: false
-                                    expandable: true
-                                    expanded: root.niriExpanded
-                                    iconColor: Config.md3.secondary
-                                    iconForegroundColor: Config.md3.on_secondary
-                                    iconSource: Qt.resolvedUrl("../../assets/icons/niri.svg")
-                                    text: "Niri"
-
-                                    onClicked: {
-                                        const wasActive = root.activePage === 0;
-                                        if (!root.sidebarExpanded) {
-                                            root.sidebarExpanded = true;
-                                            root.niriExpanded = true;
-                                        } else if (!wasActive) {
-                                            root.niriExpanded = true;
-                                        } else {
-                                            root.niriExpanded = !root.niriExpanded;
-                                        }
-                                        if (!wasActive)
-                                            root.switchSection(0, root.activeNiriSection);
-                                    }
+                                    Layout.preferredHeight: 1
+                                    Layout.topMargin: 8
+                                    color: Config.alpha(Config.md3.outline_variant, 0.28)
                                 }
-                                ColumnLayout {
+                                Rectangle {
+                                    id: quickshellGroupHeader
+
                                     Layout.fillWidth: true
-                                    spacing: 2
-                                    visible: root.niriExpanded
+                                    Layout.preferredHeight: 30
+                                    color: qsHeaderMouse.containsMouse ? Config.md3.surface_container_low : "transparent"
+                                    radius: 8
 
-                                    Repeater {
-                                        model: root.niriSectionNames.length
+                                    RowLayout {
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 12
+                                        anchors.rightMargin: 10
+                                        spacing: 8
 
-                                        delegate: SettingsNavButton {
-                                            required property int index
-
+                                        Text {
                                             Layout.fillWidth: true
-                                            active: root.activePage === 0 && root.activeNiriSection === index
-                                            dense: true
-                                            firstInGroup: index === 0
-                                            iconColor: root.niriSectionColors[index]
-                                            iconForegroundColor: Config.md3.on_secondary
-                                            iconName: root.niriSectionIcons[index]
-                                            indented: true
-                                            lastInGroup: index === root.niriSectionNames.length - 1
-                                            subtitle: root.niriSectionSummaries[index]
-                                            text: root.niriSectionNames[index]
+                                            color: Config.md3.primary
+                                            font.capitalization: Font.AllUppercase
+                                            font.family: Config.fontName
+                                            font.letterSpacing: 0.9
+                                            font.pixelSize: 11
+                                            font.weight: Font.DemiBold
+                                            text: qsTr("Quickshell")
+                                        }
+                                        Md3Icon {
+                                            color: Config.md3.on_surface_variant
+                                            name: "pan-down-symbolic"
+                                            rotation: root.quickshellExpanded ? 0 : -90
+                                            size: 18
 
-                                            onClicked: {
-                                                root.switchSection(0, index);
+                                            Behavior on rotation {
+                                                Md3NumberAnimation {
+                                                    role: "microSpatial"
+                                                }
                                             }
                                         }
                                     }
-                                }
-                                SettingsNavButton {
-                                    Layout.fillWidth: true
-                                    active: root.activePage === 1 && !root.quickshellExpanded
-                                    compact: false
-                                    expandable: true
-                                    expanded: root.quickshellExpanded
-                                    iconColor: Config.md3.primary
-                                    iconForegroundColor: Config.md3.on_primary
-                                    iconName: "applications-system-symbolic"
-                                    text: "Quickshell"
+                                    MouseArea {
+                                        id: qsHeaderMouse
 
-                                    onClicked: {
-                                        const wasActive = root.activePage === 1;
-                                        if (!root.sidebarExpanded) {
-                                            root.sidebarExpanded = true;
-                                            root.quickshellExpanded = true;
-                                        } else if (!wasActive) {
-                                            root.quickshellExpanded = true;
-                                        } else {
-                                            root.quickshellExpanded = !root.quickshellExpanded;
-                                        }
-                                        if (!wasActive)
-                                            root.switchSection(1, root.activeQuickshellSection);
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        hoverEnabled: true
+
+                                        onClicked: root.quickshellExpanded = !root.quickshellExpanded
                                     }
                                 }
                                 ColumnLayout {
@@ -849,45 +801,136 @@ FloatingWindow {
 
                                             Layout.fillWidth: true
                                             active: root.activePage === 1 && root.activeQuickshellSection === index
-                                            dense: true
-                                            firstInGroup: index === 0
-                                            iconColor: root.quickshellSectionColors[index]
-                                            iconForegroundColor: Config.md3.on_primary
                                             iconName: root.quickshellSectionIcons[index]
-                                            indented: true
-                                            lastInGroup: index === root.quickshellSectionNames.length - 1
-                                            subtitle: root.quickshellSectionSummaries[index]
                                             text: root.quickshellSectionNames[index]
 
-                                            onClicked: {
-                                                root.switchSection(1, index);
-                                            }
+                                            onClicked: root.switchSection(1, index)
                                         }
                                     }
                                 }
-                                SettingsNavButton {
+                                Rectangle {
+                                    Layout.bottomMargin: 6
                                     Layout.fillWidth: true
-                                    active: root.activePage === 2 && !root.securityExpanded
-                                    compact: false
-                                    expandable: true
-                                    expanded: root.securityExpanded
-                                    iconColor: Config.md3.tertiary
-                                    iconForegroundColor: Config.md3.on_tertiary
-                                    iconName: "system-lock-screen-symbolic"
-                                    text: "Security"
+                                    Layout.preferredHeight: 1
+                                    Layout.topMargin: 8
+                                    color: Config.alpha(Config.md3.outline_variant, 0.28)
+                                }
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 30
+                                    color: umbrielHeaderMouse.containsMouse ? Config.md3.surface_container_low : "transparent"
+                                    radius: 8
 
-                                    onClicked: {
-                                        const wasActive = root.activePage === 2;
-                                        if (!root.sidebarExpanded) {
-                                            root.sidebarExpanded = true;
-                                            root.securityExpanded = true;
-                                        } else if (!wasActive) {
-                                            root.securityExpanded = true;
-                                        } else {
-                                            root.securityExpanded = !root.securityExpanded;
+                                    RowLayout {
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 12
+                                        anchors.rightMargin: 10
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            color: Config.md3.secondary
+                                            font.capitalization: Font.AllUppercase
+                                            font.family: Config.fontName
+                                            font.letterSpacing: 0.9
+                                            font.pixelSize: 11
+                                            font.weight: Font.DemiBold
+                                            text: "Umbriel"
                                         }
-                                        if (!wasActive)
-                                            root.switchSection(2, root.activeSecuritySection);
+                                        Md3Icon {
+                                            color: Config.md3.on_surface_variant
+                                            name: "pan-down-symbolic"
+                                            rotation: root.umbrielExpanded ? 0 : -90
+                                            size: 18
+
+                                            Behavior on rotation {
+                                                Md3NumberAnimation {
+                                                    role: "microSpatial"
+                                                }
+                                            }
+                                        }
+                                    }
+                                    MouseArea {
+                                        id: umbrielHeaderMouse
+
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        hoverEnabled: true
+
+                                        onClicked: root.umbrielExpanded = !root.umbrielExpanded
+                                    }
+                                }
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 2
+                                    visible: root.umbrielExpanded
+
+                                    Repeater {
+                                        model: catalog.links
+
+                                        delegate: SettingsNavButton {
+                                            required property var modelData
+
+                                            Layout.fillWidth: true
+                                            active: root.activePage === catalog.page && root.activeUmbrielSection === modelData.section
+                                            iconName: modelData.icon
+                                            text: modelData.title
+
+                                            onClicked: root.switchSection(catalog.page, modelData.section)
+                                        }
+                                    }
+                                }
+                                Rectangle {
+                                    Layout.bottomMargin: 6
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 1
+                                    Layout.topMargin: 8
+                                    color: Config.alpha(Config.md3.outline_variant, 0.28)
+                                }
+                                Rectangle {
+                                    id: securityGroupHeader
+
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 30
+                                    color: secHeaderMouse.containsMouse ? Config.md3.surface_container_low : "transparent"
+                                    radius: 8
+
+                                    RowLayout {
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 12
+                                        anchors.rightMargin: 10
+                                        spacing: 8
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            color: Config.md3.tertiary
+                                            font.capitalization: Font.AllUppercase
+                                            font.family: Config.fontName
+                                            font.letterSpacing: 0.9
+                                            font.pixelSize: 11
+                                            font.weight: Font.DemiBold
+                                            text: qsTr("Security & Power")
+                                        }
+                                        Md3Icon {
+                                            color: Config.md3.on_surface_variant
+                                            name: "pan-down-symbolic"
+                                            rotation: root.securityExpanded ? 0 : -90
+                                            size: 18
+
+                                            Behavior on rotation {
+                                                Md3NumberAnimation {
+                                                    role: "microSpatial"
+                                                }
+                                            }
+                                        }
+                                    }
+                                    MouseArea {
+                                        id: secHeaderMouse
+
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        hoverEnabled: true
+
+                                        onClicked: root.securityExpanded = !root.securityExpanded
                                     }
                                 }
                                 ColumnLayout {
@@ -903,14 +946,7 @@ FloatingWindow {
 
                                             Layout.fillWidth: true
                                             active: root.activePage === 2 && root.activeSecuritySection === index
-                                            dense: true
-                                            firstInGroup: index === 0
-                                            iconColor: root.securitySectionColors[index]
-                                            iconForegroundColor: Config.md3.on_tertiary
                                             iconName: root.securitySectionIcons[index]
-                                            indented: true
-                                            lastInGroup: index === root.securitySectionNames.length - 1
-                                            subtitle: root.securitySectionSummaries[index]
                                             text: root.securitySectionNames[index]
 
                                             onClicked: root.switchSection(2, index)
@@ -928,24 +964,26 @@ FloatingWindow {
             Rectangle {
                 Layout.fillHeight: true
                 Layout.preferredWidth: 1
-                color: Config.alpha(Config.md3.on_surface, 0.065)
+                color: Config.alpha(Config.md3.outline_variant, Config.lightTheme ? 0.44 : 0.32)
             }
             ColumnLayout {
                 id: settingsMainColumn
 
-                Layout.bottomMargin: 10
+                Layout.bottomMargin: 0
                 Layout.fillHeight: true
                 Layout.fillWidth: true
-                Layout.leftMargin: root.compactViewport ? 10 : 18
+                Layout.leftMargin: 0
                 Layout.minimumWidth: 0
                 Layout.preferredWidth: root.settingsContentWidth
-                Layout.rightMargin: root.compactViewport ? 10 : 18
+                Layout.rightMargin: 0
                 Layout.topMargin: 0
                 spacing: 0
 
-                Item {
+                Rectangle {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 68
+                    color: Config.md3.surface
+                    topRightRadius: panel.radius
 
                     MouseArea {
                         acceptedButtons: Qt.LeftButton
@@ -956,6 +994,7 @@ FloatingWindow {
                     }
                     SettingsLabelBlock {
                         anchors.left: parent.left
+                        anchors.leftMargin: root.compactViewport ? 14 : 24
                         anchors.right: headerActions.left
                         anchors.rightMargin: root.compactHeader ? 12 : 18
                         anchors.verticalCenter: parent.verticalCenter
@@ -969,8 +1008,9 @@ FloatingWindow {
                         id: headerActions
 
                         anchors.right: parent.right
+                        anchors.rightMargin: 16
                         anchors.verticalCenter: parent.verticalCenter
-                        spacing: root.compactHeader ? 8 : 10
+                        spacing: 8
 
                         Rectangle {
                             id: statusChip
@@ -980,81 +1020,44 @@ FloatingWindow {
                             Accessible.name: SettingsHubService.statusMessage
                             Accessible.role: Accessible.StaticText
                             Layout.alignment: Qt.AlignVCenter
-                            Layout.preferredHeight: 38
-                            Layout.preferredWidth: root.compactHeader ? 38 : 260
-                            border.color: Config.alpha(accentColor, 0.24)
+                            Layout.preferredHeight: 34
+                            Layout.preferredWidth: root.compactHeader ? 34 : Math.min(260, statusInnerRow.implicitWidth + 22)
+                            border.color: Config.alpha(accentColor, 0.34)
                             border.width: 1
-                            color: Config.alpha(accentColor, SettingsHubService.statusSuccess ? 0.09 : 0.12)
-                            radius: 13
+                            color: SettingsHubService.statusSuccess ? Config.alpha(Config.md3.primary_container, Config.lightTheme ? 0.55 : 0.72) : Config.md3.error_container
+                            radius: Md3.shape.full
                             visible: SettingsHubService.statusMessage !== ""
                             z: statusHover.containsMouse ? 20 : 0
 
-                            Behavior on border.color {
-                                ColorAnimation {
-                                    duration: 180
-                                }
-                            }
-                            Behavior on color {
-                                ColorAnimation {
-                                    duration: 180
-                                }
-                            }
-
                             RowLayout {
+                                id: statusInnerRow
+
                                 anchors.fill: parent
-                                anchors.leftMargin: root.compactHeader ? 7 : 8
-                                anchors.rightMargin: root.compactHeader ? 7 : 11
-                                spacing: 8
+                                anchors.leftMargin: root.compactHeader ? 8 : 10
+                                anchors.rightMargin: root.compactHeader ? 8 : 12
+                                spacing: 7
 
-                                Rectangle {
+                                Md3Icon {
                                     Layout.alignment: Qt.AlignVCenter
-                                    Layout.preferredHeight: 24
-                                    Layout.preferredWidth: 24
-                                    color: Config.alpha(statusChip.accentColor, 0.17)
-                                    radius: 8
-
-                                    Md3Icon {
-                                        anchors.centerIn: parent
-                                        color: statusChip.accentColor
-                                        name: SettingsHubService.statusSuccess ? "check" : "warning"
-                                        size: 18
-                                    }
+                                    color: SettingsHubService.statusSuccess ? Config.md3.on_primary_container : Config.md3.on_error_container
+                                    name: SettingsHubService.statusSuccess ? "check" : "warning"
+                                    size: 18
                                 }
                                 Text {
                                     Layout.fillWidth: true
-                                    color: Config.md3.on_surface
+                                    color: SettingsHubService.statusSuccess ? Config.md3.on_primary_container : Config.md3.on_error_container
                                     elide: Text.ElideRight
                                     font.family: Config.fontName
-                                    font.pixelSize: 10
+                                    font.pixelSize: 12
                                     font.weight: Font.DemiBold
                                     maximumLineCount: 1
                                     text: SettingsHubService.statusMessage
                                     visible: !root.compactHeader
                                 }
                             }
-                            Rectangle {
-                                anchors.right: parent.right
-                                anchors.top: parent.bottom
-                                anchors.topMargin: 7
-                                color: Config.md3.surface_container_high
-                                height: 34
-                                radius: 10
+                            Md3ToolTip {
+                                text: SettingsHubService.statusMessage
                                 visible: root.compactHeader && statusHover.containsMouse
-                                width: Math.min(320, statusTooltipText.implicitWidth + 20)
-                                z: 20
-
-                                Text {
-                                    id: statusTooltipText
-
-                                    anchors.fill: parent
-                                    anchors.margins: 10
-                                    color: Config.md3.on_surface
-                                    elide: Text.ElideRight
-                                    font.family: Config.fontName
-                                    font.pixelSize: 11
-                                    text: SettingsHubService.statusMessage
-                                    verticalAlignment: Text.AlignVCenter
-                                }
                             }
                             MouseArea {
                                 id: statusHover
@@ -1065,10 +1068,14 @@ FloatingWindow {
                             }
                         }
                         SettingsActionButton {
+                            Layout.alignment: Qt.AlignVCenter
+                            Layout.preferredHeight: 36
                             enabled: !SettingsHubService.busy
                             iconName: "edit-undo-symbolic"
-                            iconOnly: true
-                            text: "Reset"
+                            iconOnly: root.compactHeader
+                            iconSize: 19
+                            text: qsTr("Reset")
+                            tonal: true
                             visible: Boolean(pageLoader.item && pageLoader.item.headerResetVisible === true)
 
                             onClicked: {
@@ -1077,11 +1084,31 @@ FloatingWindow {
                             }
                         }
                         SettingsActionButton {
-                            enabled: Boolean(pageLoader.item && pageLoader.item.headerActionEnabled !== false && !SettingsHubService.busy)
+                            readonly property var page: root.pageLoader.status === Loader.Ready && (root.pageLoader === umbrielLoader || root.pageLoader === quickshellPages.itemAt(5)) ? root.pageLoader.item : null
+
+                            Layout.alignment: Qt.AlignVCenter
+                            Layout.preferredHeight: 36
+                            dimWhenDisabled: false
+                            enabled: page?.headerActionEnabled === true && !UmbrielService.busy
+                            iconName: "document-save-symbolic"
+                            iconOnly: root.compactHeader
+                            text: qsTr("Apply to Dotfiles")
+                            tonal: true
+                            visible: (page?.dotfilePaths.length ?? 0) > 0
+
+                            onClicked: page?.reviewDotfiles()
+                        }
+                        SettingsActionButton {
+                            Layout.alignment: Qt.AlignVCenter
+                            Layout.preferredHeight: 36
+                            dimWhenDisabled: root.activePage !== catalog.page
+                            enabled: Boolean(pageLoader.item && pageLoader.item.headerActionEnabled !== false && (root.activePage === catalog.page || !SettingsHubService.busy))
                             iconName: pageLoader.item ? pageLoader.item.headerActionIcon || "document-save-symbolic" : "document-save-symbolic"
-                            iconOnly: true
+                            iconOnly: root.compactHeader
+                            iconSize: 19
                             primary: true
-                            text: pageLoader.item ? pageLoader.item.headerActionText || "Apply" : "Apply"
+                            spinning: root.activePage === catalog.page ? (umbrielLoader.item as Umbriel.UmbrielPage)?.headerActionSpinning === true : SettingsHubService.busy
+                            text: pageLoader.item ? pageLoader.item.headerActionText || qsTr("Apply & save") : qsTr("Apply & save")
                             visible: Boolean(pageLoader.item && pageLoader.item.headerActionVisible === true)
 
                             onClicked: {
@@ -1089,24 +1116,38 @@ FloatingWindow {
                                     pageLoader.item.triggerHeaderAction();
                             }
                         }
-                        SettingsActionButton {
+                        Rectangle {
+                            Layout.alignment: Qt.AlignVCenter
+                            Layout.leftMargin: 2
+                            Layout.preferredHeight: 20
+                            Layout.preferredWidth: 1
+                            Layout.rightMargin: 2
+                            color: Config.alpha(Config.md3.outline_variant, 0.42)
+                            visible: Boolean(pageLoader.item && (pageLoader.item.headerActionVisible === true || pageLoader.item.headerResetVisible === true)) || SettingsHubService.statusMessage !== ""
+                        }
+                        HeaderWindowButton {
+                            iconName: "window-minimize-symbolic"
+                            tooltipText: qsTr("Minimize")
+
+                            onClicked: root.minimized = true
+                        }
+                        HeaderWindowButton {
                             iconName: root.maximized ? "window-restore-symbolic" : "window-maximize-symbolic"
-                            iconOnly: true
-                            text: root.maximized ? "Restore" : "Maximize"
+                            tooltipText: root.maximized ? qsTr("Restore") : qsTr("Maximize")
 
                             onClicked: root.maximized = !root.maximized
                         }
-                        SettingsActionButton {
+                        HeaderWindowButton {
+                            destructiveHover: true
                             iconName: "window-close-symbolic"
-                            iconOnly: true
-                            text: "Close"
+                            tooltipText: qsTr("Close")
 
                             onClicked: root.closeSettings()
                         }
                     }
                     Rectangle {
                         anchors.bottom: parent.bottom
-                        color: Config.alpha(Config.md3.on_surface, 0.07)
+                        color: Config.alpha(Config.md3.outline_variant, Config.lightTheme ? 0.42 : 0.28)
                         height: 1
                         width: parent.width
                     }
@@ -1114,51 +1155,83 @@ FloatingWindow {
                 Item {
                     id: pageFrame
 
+                    Layout.bottomMargin: 0
                     Layout.fillHeight: true
                     Layout.fillWidth: true
-                    Layout.topMargin: Md3.spacing.md
+                    Layout.leftMargin: root.compactViewport ? 12 : 24
+                    Layout.rightMargin: root.compactViewport ? 12 : 24
+                    Layout.topMargin: 18
 
-                    Loader {
-                        id: pageLoader
+                    transform: Translate {
+                        id: pageOffset
+                    }
 
-                        active: root.visible
-                        anchors.fill: parent
-                        asynchronous: false
-                        source: root.pageSource()
+                    SectionLoader {
+                        id: homeLoader
 
-                        onLoaded: {
-                            if (source.toString() === "NiriSettingsPage.qml" && item)
-                                item.activeSection = Qt.binding(() => root.activeNiriSection);
-                            else if (source.toString() === "QuickshellSettingsPage.qml" && item)
-                                item.activeSection = Qt.binding(() => root.legacyQuickshellSection());
+                        page: root.homePage
+                        source: "SettingsHomePage.qml"
+                    }
+                    Repeater {
+                        id: quickshellPages
+
+                        model: ["GeneralSettingsPage.qml", "BarSettingsPage.qml", "LauncherSettingsPage.qml", "NotificationSettingsPage.qml", "WallpaperSettingsPage.qml", "CaptureSettingsPage.qml", "IntegrationsSettingsPage.qml", "StartupServicesPage.qml", "AdvancedSettingsPage.qml"]
+
+                        delegate: SectionLoader {
+                            required property string modelData
+
+                            page: 1
+                            source: modelData
                         }
+                    }
+                    Repeater {
+                        id: securityPages
+
+                        model: ["SecuritySettingsPage.qml", "IdlePowerSettingsPage.qml"]
+
+                        delegate: SectionLoader {
+                            required property string modelData
+
+                            page: 2
+                            source: modelData
+                        }
+                    }
+                    SectionLoader {
+                        id: umbrielLoader
+
+                        anchors.leftMargin: -pageFrame.Layout.leftMargin
+                        anchors.rightMargin: -pageFrame.Layout.rightMargin
+                        page: catalog.page
+                        source: "umbriel/UmbrielPage.qml"
+                    }
+                    Connections {
+                        function onConnectedChanged() {
+                            root.showPendingPage();
+                        }
+                        function onErrorChanged() {
+                            root.showPendingPage();
+                        }
+
+                        target: root.pendingLoader === umbrielLoader && root.pageLoader !== umbrielLoader ? UmbrielService : null
                     }
                     Column {
                         anchors.centerIn: parent
                         spacing: 10
-                        visible: root.activePage !== root.homePage && SettingsHubService.busy && !SettingsHubService.ready
+                        visible: root.activePage !== root.homePage && root.activePage !== catalog.page && SettingsHubService.busy && !SettingsHubService.ready
 
-                        Rectangle {
+                        AnimatedSpinner {
                             anchors.horizontalCenter: parent.horizontalCenter
-                            color: Config.alpha(Config.md3.primary, 0.18)
-                            height: 42
-                            radius: 21
-                            width: 42
-
-                            Text {
-                                anchors.centerIn: parent
-                                color: Config.md3.primary
-                                font.family: Config.fontName
-                                font.pixelSize: 20
-                                text: "…"
-                            }
+                            color: Config.md3.primary
+                            height: 30
+                            running: visible
+                            width: 30
                         }
                         Text {
-                            color: Config.alpha(Config.md3.on_surface, 0.58)
+                            color: Config.md3.on_surface_variant
                             font.family: Config.fontName
-                            font.pixelSize: 14
+                            font.pixelSize: 13
                             font.weight: Font.Medium
-                            text: "Reading configuration"
+                            text: qsTr("Reading configuration…")
                         }
                     }
                     Connections {
@@ -1170,6 +1243,99 @@ FloatingWindow {
                         target: pageLoader.status === Loader.Ready ? pageLoader.item : null
                     }
                 }
+            }
+        }
+        Rectangle {
+            anchors.fill: parent
+            border.color: Config.alpha(Config.md3.outline_variant, Config.lightTheme ? 0.55 : 0.42)
+            border.width: 1
+            color: "transparent"
+            radius: panel.radius
+            visible: !root.maximized
+            z: 90
+        }
+    }
+
+    component HeaderWindowButton: Rectangle {
+        id: winBtn
+
+        property bool destructiveHover: false
+        property string iconName: ""
+        property string tooltipText: ""
+
+        signal clicked
+
+        Accessible.name: tooltipText
+        Accessible.role: Accessible.Button
+        Layout.alignment: Qt.AlignVCenter
+        Layout.preferredHeight: 36
+        Layout.preferredWidth: 36
+        activeFocusOnTab: true
+        color: {
+            if (destructiveHover && (winMouse.containsMouse || winMouse.pressed))
+                return Config.md3.error_container;
+            if (winMouse.pressed)
+                return Config.md3.surface_container_highest;
+            if (winMouse.containsMouse)
+                return Config.md3.surface_container_high;
+            return "transparent";
+        }
+        radius: 10
+
+        Behavior on color {
+            Md3ColorAnimation {
+                role: "state"
+            }
+        }
+
+        Keys.onReturnPressed: event => {
+            winBtn.clicked();
+            event.accepted = true;
+        }
+        Keys.onSpacePressed: event => {
+            winBtn.clicked();
+            event.accepted = true;
+        }
+
+        Md3Icon {
+            anchors.centerIn: parent
+            color: (winBtn.destructiveHover && (winMouse.containsMouse || winMouse.pressed)) ? Config.md3.on_error_container : (winMouse.containsMouse ? Config.md3.on_surface : Config.md3.on_surface_variant)
+            name: winBtn.iconName
+            size: 20
+        }
+        MouseArea {
+            id: winMouse
+
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            hoverEnabled: true
+
+            onClicked: winBtn.clicked()
+        }
+        Md3ToolTip {
+            text: winBtn.tooltipText
+            visible: winMouse.containsMouse && text !== ""
+            x: Math.round((winBtn.width - width) / 2)
+            y: winBtn.height + Md3.spacing.xs
+        }
+    }
+    component SectionLoader: Loader {
+        id: slot
+
+        required property int page
+
+        active: root.visible && (root.pageLoader === slot || root.pendingLoader === slot)
+        anchors.fill: parent
+        asynchronous: true
+        visible: root.pageLoader === slot && status === Loader.Ready
+
+        onLoaded: {
+            if (root.pendingLoader === slot)
+                root.showPendingPage();
+            if (slot === umbrielLoader) {
+                const umbriel = item as Umbriel.UmbrielPage;
+                umbriel.availableWidth = Qt.binding(() => pageFrame.width);
+                umbriel.section = Qt.binding(() => root.umbrielSection);
             }
         }
     }

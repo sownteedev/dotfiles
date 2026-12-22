@@ -25,6 +25,7 @@ ColumnLayout {
 
     SettingsControlRow {
         controlWidth: connectButton.implicitWidth + (disconnectButton.visible ? Math.max(150, disconnectButton.implicitWidth) + Md3.spacing.xs : 0)
+        horizontalPadding: 0
         label: root.connection.connected ? qsTr("Connected: %1").arg(root.connection.accountLabel) : qsTr("%1 account").arg(root.providerName)
         note: root.connection.connected ? qsTr("Website session connected to this shell. API keys and SteamCMD stay separate.") : qsTr("Sign in in a separate window to save to your account. The private session stays on this computer.")
         showDivider: false

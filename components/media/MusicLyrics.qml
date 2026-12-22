@@ -5,7 +5,6 @@ import QtQuick
 import QtQuick.Layouts
 import Qt5Compat.GraphicalEffects
 import Quickshell
-import Quickshell.Io
 import Quickshell.Services.Mpris
 import Quickshell.Widgets
 
@@ -28,7 +27,7 @@ Rectangle {
     property var lyricsCacheOrder: []
     readonly property bool lyricsSeekable: !!player && player.canSeek && player.positionSupported
     property string lyricsSource: ""
-    property var pendingCommand: []
+    property var pendingLookupParams: null
     property string pendingRequestKey: ""
     property real pendingSeekPosition: -1
     property real pendingSeekStartedAt: 0
@@ -102,9 +101,9 @@ Rectangle {
         requestRevision++;
         requestKey = currentKey();
         pendingRequestKey = "";
-        pendingCommand = [];
-        if (lyricsProcess.running)
-            lyricsProcess.running = false;
+        pendingLookupParams = null;
+        lookupTimeout.stop();
+        lyricsRequest.cancel();
         loading = false;
         lookupFailed = false;
         lookupSettled = false;
@@ -137,7 +136,12 @@ Rectangle {
         }
         loading = true;
         pendingRequestKey = requestKey;
-        pendingCommand = ["python3", Config.sownteeshellDir + "/backend/python/media/lyrics.py", "--title=" + (player.trackTitle || ""), "--artist=" + (player.trackArtist || ""), "--album=" + (player.trackAlbum || ""), "--duration=" + Math.max(0, Number(player.length || 0))];
+        pendingLookupParams = {
+            "title": player.trackTitle || "",
+            "artist": player.trackArtist || "",
+            "album": player.trackAlbum || "",
+            "duration": Math.max(0, Number(player.length || 0))
+        };
         Qt.callLater(startPendingLookup);
     }
     function parseSyncedLyrics(value) {
@@ -189,12 +193,11 @@ Rectangle {
         updateActiveLine();
         previewPositionTimer.restart();
     }
-    function receiveLookup(line) {
+    function receiveLookup(message) {
         if (lookupSettled || processRevision !== requestRevision || processRequestKey !== currentKey() || pendingRequestKey !== "")
             return;
 
         try {
-            var message = JSON.parse(line);
             var record = message.record;
             if (record && (!fallbackRecord || !fallbackRecord.syncedLyrics || record.syncedLyrics))
                 fallbackRecord = record;
@@ -235,7 +238,7 @@ Rectangle {
 
         lyricScrollAnimation.from = syncedList.contentY;
         lyricScrollAnimation.to = targetY;
-        lyricScrollAnimation.duration = Config.animationDuration(Math.min(320, 180 + distance * 0.45));
+        lyricScrollAnimation.duration = Config.animationDuration(Math.min(600, 420 + distance * 0.45));
         lyricScrollAnimation.start();
     }
     function seekToLine(lineIndex) {
@@ -293,15 +296,15 @@ Rectangle {
         lyricScrollAnimation.start();
     }
     function startPendingLookup() {
-        if (lyricsProcess.running || pendingRequestKey === "" || pendingCommand.length === 0)
+        if (lyricsRequest.active || pendingRequestKey === "" || pendingLookupParams === null)
             return;
 
         processRequestKey = pendingRequestKey;
         processRevision = requestRevision;
         pendingRequestKey = "";
-        lyricsProcess.command = pendingCommand;
-        pendingCommand = [];
-        lyricsProcess.running = true;
+        var parameters = pendingLookupParams;
+        pendingLookupParams = null;
+        lyricsRequest.start("lyrics.lookup", parameters, 14000);
         lookupTimeout.restart();
     }
     function storeCachedLyrics(key, entry) {
@@ -430,20 +433,18 @@ Rectangle {
 
         onTriggered: root.updateActiveLine()
     }
-    Process {
-        id: lyricsProcess
+    CoreRequest {
+        id: lyricsRequest
 
-        stdout: SplitParser {
-            onRead: line => root.receiveLookup(line)
-        }
-
-        onExited: (exitCode, exitStatus) => {
+        onFailed: message => {
             lookupTimeout.stop();
             if (root.processRevision === root.requestRevision && root.processRequestKey === root.currentKey())
-                root.settleLookup(root.fallbackRecord, exitCode !== 0 || root.loading);
-            root.processRequestKey = "";
-            if (root.pendingRequestKey !== "")
-                Qt.callLater(root.startPendingLookup);
+                root.settleLookup(root.fallbackRecord, true);
+            console.warn("[MusicLyrics]", message);
+        }
+        onSucceeded: result => {
+            lookupTimeout.stop();
+            root.receiveLookup(result);
         }
     }
     Timer {
@@ -452,9 +453,9 @@ Rectangle {
         interval: 14000
 
         onTriggered: {
-            if (root.processRevision === root.requestRevision)
+            lyricsRequest.cancel();
+            if (root.processRevision === root.requestRevision && root.processRequestKey === root.currentKey())
                 root.settleLookup(root.fallbackRecord, true);
-            lyricsProcess.running = false;
         }
     }
     ListView {
@@ -506,7 +507,7 @@ Rectangle {
 
                 Behavior on opacity {
                     NumberAnimation {
-                        duration: Config.animationDuration(160)
+                        duration: Config.animationDuration(320)
                         easing.type: Easing.OutCubic
                     }
                 }
@@ -532,7 +533,7 @@ Rectangle {
 
                 Behavior on opacity {
                     NumberAnimation {
-                        duration: Config.animationDuration(160)
+                        duration: Config.animationDuration(320)
                         easing.type: Easing.OutCubic
                     }
                 }

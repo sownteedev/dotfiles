@@ -1,6 +1,7 @@
 #include "imagecacheplugin.hpp"
 
 #include "cachingimageprovider.hpp"
+#include "shellwindowidentity.hpp"
 
 #include <QDir>
 #include <QIcon>
@@ -14,6 +15,7 @@ void ImageCachePlugin::registerTypes(const char* uri) {
 
 void ImageCachePlugin::initializeEngine(QQmlEngine* engine, const char* uri) {
     Q_UNUSED(uri)
+    new ShellWindowIdentity(engine);
     // Some applications install unthemed icons directly under an XDG icons
     // directory. Keep those discoverable without a desktop platform theme.
     const auto originalFallbackPaths = QIcon::fallbackSearchPaths();

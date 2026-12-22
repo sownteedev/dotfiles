@@ -12,7 +12,8 @@ MouseArea {
     id: root
 
     readonly property var activeWindow: WorkspaceService.activeWindowByOutput[root.outputName] || null
-    readonly property string appId: activeWindow ? (activeWindow.app_id || "niri-wm").toLowerCase() : "niri-wm"
+    readonly property string appId: activeWindow ? (activeWindow.app_id || CompositorService.iconName).toLowerCase() : CompositorService.iconName
+    readonly property string layoutMode: WorkspaceService.layoutModeByOutput[root.outputName] || "scrolling"
     property real maximumTextWidth: -1
     required property string outputName
     readonly property string title: activeWindow ? (activeWindow.title || "SownteeShell") : "SownteeShell"
@@ -32,7 +33,7 @@ MouseArea {
     Process {
         id: toggleScriptProcess
 
-        command: [Config.dotfilesDir + "/.config/niri/scripts/toogle-floating-workspace", "--output", root.outputName]
+        command: CompositorService.toggleLayoutCommand(root.outputName)
 
         onExited: (exitCode, exitStatus) => {
             root.toggleFailed = exitCode !== 0;
@@ -125,17 +126,17 @@ MouseArea {
                     }
 
                     Repeater {
-                        model: 2
+                        model: root.layoutMode === "dwindle" || root.layoutMode === "master" ? 3 : 2
 
                         delegate: Rectangle {
-                            border.color: root.workspaceFloating ? Config.md3.primary : Config.md3.on_surface
+                            border.color: Config.md3.on_surface
                             border.width: 1.5
                             color: index === 0 ? Config.alpha(Config.md3.on_surface, 0.12) : Config.alpha(Config.md3.on_surface, 0.2)
-                            height: 16
+                            height: root.layoutMode === "master" && index > 0 ? 7 : root.layoutMode === "dwindle" && index > 0 ? 7 : 16
                             radius: 3
-                            width: 13
-                            x: index * 15
-                            y: 1
+                            width: root.layoutMode === "master" ? (index === 0 ? 16 : 10) : 13
+                            x: index === 0 ? 0 : root.layoutMode === "master" ? 18 : 15
+                            y: index === 2 ? 10 : 1
                         }
                     }
                 }
@@ -157,9 +158,9 @@ MouseArea {
                     }
 
                     Rectangle {
-                        border.color: Config.alpha(Config.md3.primary, 0.62)
+                        border.color: Config.alpha(Config.md3.on_surface, 0.62)
                         border.width: 1.5
-                        color: Config.alpha(Config.md3.primary, 0.08)
+                        color: Config.alpha(Config.md3.on_surface, 0.08)
                         height: 13
                         radius: 3
                         width: 18
@@ -167,9 +168,9 @@ MouseArea {
                         y: 0
                     }
                     Rectangle {
-                        border.color: Config.md3.primary
+                        border.color: Config.md3.on_surface
                         border.width: 1.7
-                        color: Config.alpha(Config.md3.primary, 0.16)
+                        color: Config.alpha(Config.md3.on_surface, 0.16)
                         height: 13
                         radius: 3
                         width: 18

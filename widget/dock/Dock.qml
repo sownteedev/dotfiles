@@ -61,7 +61,7 @@ PanelWindow {
             previewShown = false;
             hoveredEntryId = "";
         }
-        Quickshell.execDetached(["niri", "msg", "action", "close-window", "--id", id]);
+        CompositorService.closeWindow(id);
     }
     function commitDockOrder() {
         var ids = [];
@@ -101,7 +101,7 @@ PanelWindow {
             return;
         previewShown = false;
         hoveredEntryId = "";
-        Quickshell.execDetached(["niri", "msg", "action", "focus-window", "--id", id]);
+        CompositorService.focusWindow(id);
     }
     function isQuickshellAppId(appId) {
         var normalized = normalizedAppId(appId);
@@ -370,7 +370,7 @@ PanelWindow {
         return visibleEntries;
     }
     function windowOverlapsDock(windowData) {
-        if (!windowData)
+        if (!windowData || windowData.is_minimized === true || windowData.is_visible === false)
             return false;
         if (windowData.is_fullscreen === true)
             return true;

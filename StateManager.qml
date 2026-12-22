@@ -160,6 +160,9 @@ QtObject {
         launcherCalculatorHistory = nextHistory;
         launcherCalculatorLastAnswer = numericValue;
     }
+    function controlNeedsOverlay(screen) {
+        return !!screen && Quickshell.screens.length > 1 && DisplayService.mirrorRequested && DisplayService.mirrorTargetNames.includes(screen.name);
+    }
     function finishControlLeftEdgeDrag(shouldOpen) {
         if (!leftEdgeGestureActive)
             return;
@@ -226,11 +229,21 @@ QtObject {
         }
         return Quickshell.screens.length > 0 ? Quickshell.screens[0] : null;
     }
-    function showCalendarApp() {
+    function showCalendarApp(toggle = false) {
         if (!calendarAppLoader)
             return;
         if (calendarAppLoader.active && calendarAppLoader.item) {
-            calendarAppLoader.item.openCalendar();
+            const app = calendarAppLoader.item;
+            if (app.active && WorkspaceService.restoreMinimizedShellWindow("calendar"))
+                return;
+            if (toggle && app.active)
+                app.closeCalendar();
+            else
+                app.openCalendar();
+            return;
+        }
+        if (toggle && calendarAppLoader.loading) {
+            calendarAppLoader.loading = false;
             return;
         }
         calendarAppOpenPending = true;
@@ -249,11 +262,21 @@ QtObject {
         rightPanelTabPending = requestedTab;
         controlPanelLoader.loading = true;
     }
-    function showSettingsHub() {
+    function showSettingsHub(toggle = false) {
         if (!settingsHubLoader)
             return;
         if (settingsHubLoader.active && settingsHubLoader.item) {
-            settingsHubLoader.item.openSettings();
+            const app = settingsHubLoader.item;
+            if (app.active && WorkspaceService.restoreMinimizedShellWindow("settings"))
+                return;
+            if (toggle && app.active)
+                app.closeSettings();
+            else
+                app.openSettings();
+            return;
+        }
+        if (toggle && settingsHubLoader.loading) {
+            settingsHubLoader.loading = false;
             return;
         }
         settingsHubOpenPending = true;
@@ -323,11 +346,7 @@ QtObject {
         settingsHubLoader.item.openSettings();
     }
     function toggleCalendarApp() {
-        if (calendarAppLoader && calendarAppLoader.active && calendarAppLoader.item && calendarAppLoader.item.active) {
-            calendarAppLoader.item.closeCalendar();
-            return;
-        }
-        showCalendarApp();
+        showCalendarApp(true);
     }
     function toggleControlLeftPanel(screen) {
         if (!controlLeftPanelLoader)
@@ -364,11 +383,7 @@ QtObject {
         showControlPanel(requestedTab, targetScreen);
     }
     function toggleSettingsHub() {
-        if (settingsHubLoader && settingsHubLoader.active && settingsHubLoader.item && settingsHubLoader.item.active) {
-            settingsHubLoader.item.closeSettings();
-            return;
-        }
-        showSettingsHub();
+        showSettingsHub(true);
     }
     function updateControlLeftEdgeDrag(progress) {
         if (!leftEdgeGestureActive)

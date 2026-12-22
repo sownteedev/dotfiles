@@ -2,7 +2,6 @@ import "../../"
 import "../../components"
 import "../../service"
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 
 Item {
@@ -11,7 +10,7 @@ Item {
     property string baselineState: ""
     readonly property bool headerActionEnabled: !SettingsHubService.busy
     readonly property string headerActionIcon: "document-save-symbolic"
-    readonly property string headerActionText: SettingsHubService.busy ? "Saving…" : "Apply & save"
+    readonly property string headerActionText: SettingsHubService.busy ? qsTr("Saving…") : qsTr("Apply & save")
     readonly property bool headerActionVisible: true
     readonly property bool headerResetVisible: baselineState !== "" && JSON.stringify(currentState()) !== baselineState
 
@@ -19,15 +18,15 @@ Item {
         return {
             "wallFolderPath": wallFolderField.text,
             "liveWallFolderPath": liveWallFolderField.text,
-            "wallpaperBatteryFps": Number(batteryFpsField.text),
-            "wallpaperEngineFps": Number(engineFpsField.text),
+            "wallpaperBatteryFps": batteryFpsField.text.trim() === "" ? Config.wallpaperBatteryFps : Number(batteryFpsField.text),
+            "wallpaperEngineFps": engineFpsField.text.trim() === "" ? Config.wallpaperEngineFps : Number(engineFpsField.text),
             "wallpaperPauseOnFullscreen": pauseFullscreenToggle.checked,
             "wallpaperPauseOnLock": pauseLockToggle.checked,
             "wallpaperScalingMode": wallpaperScalingChoice.value,
-            "wallpaperTransitionDuration": Number(wallpaperTransitionField.text),
+            "wallpaperTransitionDuration": wallpaperTransitionField.text.trim() === "" ? Config.wallpaperTransitionDuration : Number(wallpaperTransitionField.text),
             "matugenEnabled": matugenToggle.checked,
             "matugenAnimateColors": matugenAnimationToggle.checked,
-            "matugenTransitionDuration": Number(matugenTransitionField.text)
+            "matugenTransitionDuration": matugenTransitionField.text.trim() === "" ? Config.matugenTransitionDuration : Number(matugenTransitionField.text)
         };
     }
     function resetPage() {
@@ -52,9 +51,7 @@ Item {
         SettingsHubService.saveQuickshell(currentState());
     }
 
-    Component.onCompleted: {
-        syncFields();
-    }
+    Component.onCompleted: syncFields()
 
     Connections {
         function onQuickshellSettingsChanged() {
@@ -63,77 +60,56 @@ Item {
 
         target: SettingsHubService
     }
-    ScrollView {
-        id: scroll
+    SettingsPageContent {
+        id: pageContent
 
         anchors.fill: parent
-        contentHeight: content.implicitHeight
-        contentWidth: availableWidth
+        scrollBarColor: Config.md3.tertiary
 
-        ScrollBar.horizontal: SlimScrollBar {
+        SettingsExpressiveGroup {
             accentColor: Config.md3.tertiary
-        }
-        ScrollBar.vertical: SlimScrollBar {
-            accentColor: Config.md3.tertiary
-        }
+            iconName: "preferences-desktop-wallpaper-symbolic"
+            note: qsTr("Folders scanned by the static and live wallpaper selectors")
+            title: qsTr("Wallpaper library")
 
-        GridLayout {
-            id: content
-
-            columnSpacing: 12
-            columns: 1
-            rowSpacing: 12
-            uniformCellWidths: true
-            width: scroll.availableWidth
-            x: (scroll.availableWidth - width) / 2
-
-            SettingsSectionCard {
-                Layout.columnSpan: content.columns
-                Layout.fillWidth: true
-                accentColor: Config.md3.tertiary
-                headerOutside: true
-                iconName: "preferences-desktop-wallpaper-symbolic"
-                note: "Folders scanned by the static and live wallpaper selectors"
-                title: "Wallpaper library"
-
-                RowLayout {
+            SettingsExpressiveTile {
+                GridLayout {
                     Layout.fillWidth: true
-                    spacing: 14
+                    columnSpacing: 14
+                    columns: width >= 580 ? 2 : 1
+                    rowSpacing: 12
+                    uniformCellWidths: true
 
                     SettingsTextField {
                         id: wallFolderField
 
                         Layout.fillWidth: true
                         actionIcon: "folder-open-symbolic"
-                        label: "Image folder"
+                        label: qsTr("Image folder")
                         placeholder: "~/Dotfiles/dotf/.walls"
 
-                        onActionClicked: {
-                            SettingsHubService.filePickerDialog.open(wallFolderField, "file://" + Config.expandHomePath("~"), true);
-                        }
+                        onActionClicked: SettingsHubService.filePickerDialog.open(wallFolderField, "file://" + Config.expandHomePath("~"), true)
                     }
                     SettingsTextField {
                         id: liveWallFolderField
 
                         Layout.fillWidth: true
                         actionIcon: "folder-open-symbolic"
-                        label: "Video folder"
+                        label: qsTr("Video folder")
                         placeholder: "~/Dotfiles/dotf/.walls/live"
 
-                        onActionClicked: {
-                            SettingsHubService.filePickerDialog.open(liveWallFolderField, "file://" + Config.expandHomePath("~"), true);
-                        }
+                        onActionClicked: SettingsHubService.filePickerDialog.open(liveWallFolderField, "file://" + Config.expandHomePath("~"), true)
                     }
                 }
             }
-            SettingsSectionCard {
-                Layout.fillWidth: true
-                accentColor: Config.md3.tertiary
-                headerOutside: true
-                iconName: "media-playback-start-symbolic"
-                note: "Playback policy and transition timing"
-                title: "Playback"
+        }
+        SettingsExpressiveGroup {
+            accentColor: Config.md3.tertiary
+            iconName: "media-playback-start-symbolic"
+            note: qsTr("Playback policy and transition timing")
+            title: qsTr("Playback")
 
+            SettingsExpressiveTile {
                 SettingsChoiceRow {
                     id: wallpaperScalingChoice
 
@@ -155,15 +131,20 @@ Item {
                         }
                     ]
                 }
-                RowLayout {
+            }
+            SettingsExpressiveTile {
+                GridLayout {
                     Layout.fillWidth: true
-                    spacing: 14
+                    columnSpacing: 12
+                    columns: width >= 620 ? 3 : 1
+                    rowSpacing: 12
+                    uniformCellWidths: true
 
                     SettingsTextField {
                         id: batteryFpsField
 
                         Layout.fillWidth: true
-                        label: "Engine battery FPS"
+                        label: qsTr("Engine battery FPS")
                         placeholder: "20"
 
                         inputItem.validator: IntValidator {
@@ -175,7 +156,7 @@ Item {
                         id: engineFpsField
 
                         Layout.fillWidth: true
-                        label: "Engine FPS"
+                        label: qsTr("Engine FPS")
                         placeholder: "30"
 
                         inputItem.validator: IntValidator {
@@ -187,7 +168,7 @@ Item {
                         id: wallpaperTransitionField
 
                         Layout.fillWidth: true
-                        label: "Transition (ms)"
+                        label: qsTr("Transition (ms)")
                         placeholder: "360"
 
                         inputItem.validator: IntValidator {
@@ -196,65 +177,62 @@ Item {
                         }
                     }
                 }
-                SettingsToggleRow {
-                    id: pauseFullscreenToggle
-
-                    label: "Pause while fullscreen"
-                    note: "Stops live wallpaper decoding behind a fullscreen window"
-
-                    onToggled: value => {
-                        return checked = value;
-                    }
-                }
-                SettingsToggleRow {
-                    id: pauseLockToggle
-
-                    label: "Pause while locked"
-                    note: "Resumes automatically after the lock screen closes"
-
-                    onToggled: value => {
-                        return checked = value;
-                    }
-                }
             }
-            SettingsSectionCard {
-                Layout.fillWidth: true
-                accentColor: Config.md3.tertiary
-                headerOutside: true
-                iconName: "color-select-symbolic"
-                note: "Generate the shell and application palette from the selected wallpaper"
-                title: "Matugen"
+            SettingsToggleRow {
+                id: pauseFullscreenToggle
 
-                SettingsToggleRow {
-                    id: matugenToggle
+                label: qsTr("Pause while fullscreen")
+                note: qsTr("Stops live wallpaper decoding behind a fullscreen window")
 
-                    label: "Generate dynamic colors"
-                    note: "Disabling this keeps the current palette when wallpaper changes"
+                onToggled: value => checked = value
+            }
+            SettingsToggleRow {
+                id: pauseLockToggle
 
-                    onToggled: value => {
-                        return checked = value;
-                    }
-                }
-                SettingsToggleRow {
-                    id: matugenAnimationToggle
+                label: qsTr("Pause while locked")
+                note: qsTr("Resumes automatically after the lock screen closes")
 
-                    enabled: matugenToggle.checked
-                    label: "Animate shell colors"
-                    note: "Blend between the old and new palette"
-                    opacity: enabled ? 1 : 0.45
+                onToggled: value => checked = value
+            }
+        }
+        SettingsExpressiveGroup {
+            accentColor: Config.md3.primary
+            iconName: "color-select-symbolic"
+            note: qsTr("Generate the shell and application palette from the selected wallpaper")
+            title: qsTr("Matugen dynamic colors")
 
-                    onToggled: value => {
-                        return checked = value;
-                    }
-                }
+            SettingsToggleRow {
+                id: matugenToggle
+
+                label: qsTr("Generate dynamic colors")
+                note: qsTr("Disabling this keeps the current palette when wallpaper changes")
+
+                onToggled: value => checked = value
+            }
+            SettingsToggleRow {
+                id: matugenAnimationToggle
+
+                enabled: matugenToggle.checked
+                label: qsTr("Animate shell colors")
+                note: qsTr("Blend smoothly between the old and new palette")
+
+                onToggled: value => checked = value
+            }
+            SettingsControlRow {
+                controlWidth: 160
+                enabled: matugenToggle.checked && matugenAnimationToggle.checked
+                label: qsTr("Color transition (ms)")
+                note: qsTr("Blend duration in milliseconds (0–2000)")
+
                 SettingsTextField {
                     id: matugenTransitionField
 
                     Layout.fillWidth: true
                     editable: matugenToggle.checked && matugenAnimationToggle.checked
-                    label: "Color transition (ms)"
-                    opacity: editable ? 1 : 0.45
+                    fieldHeight: 42
+                    label: qsTr("Color transition (ms)")
                     placeholder: "300"
+                    showLabel: false
 
                     inputItem.validator: IntValidator {
                         bottom: 0

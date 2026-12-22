@@ -55,9 +55,9 @@ Popup {
             id: pickerSurface
 
             anchors.fill: parent
-            border.color: Config.alpha(Config.md3.on_surface, Config.lightTheme ? 0.14 : 0.1)
+            border.color: Config.appPopupOutline
             border.width: 1
-            color: Config.alpha(Config.md3.surface, Config.lightTheme ? 0.97 : 0.92)
+            color: Config.appPopupSurface
             radius: Math.min(24, root.width / 2, root.height / 2)
         }
     }

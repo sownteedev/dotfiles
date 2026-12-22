@@ -88,6 +88,23 @@ fn default_expires_in() -> i64 {
     3600
 }
 
+pub(crate) async fn wait_for_authorization<T>(
+    reader: &mut (impl tokio::io::AsyncBufRead + Unpin),
+    authorization: impl std::future::Future<Output = Result<T>>,
+) -> Result<T> {
+    tokio::pin!(authorization);
+    tokio::select! {
+        biased;
+        pending = reader.fill_buf() => {
+            if pending.context("read OAuth client connection")?.is_empty() {
+                bail!("OAuth authorization cancelled: client disconnected");
+            }
+            bail!("OAuth authorization requires a dedicated IPC connection");
+        }
+        result = &mut authorization => result,
+    }
+}
+
 pub(crate) struct LoopbackFlow {
     listener: TcpListener,
     pub redirect_uri: String,
@@ -246,6 +263,55 @@ pub(crate) async fn decode_error_response(response: reqwest::Response) -> anyhow
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn disconnected_client_cancels_authorization_and_drops_listener() {
+        let (client, server) = tokio::io::duplex(64);
+        let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let (started, waiting) = tokio::sync::oneshot::channel();
+        let authorization = async move {
+            let _listener = listener;
+            started.send(()).unwrap();
+            std::future::pending::<Result<()>>().await
+        };
+        let disconnect = tokio::spawn(async move {
+            waiting.await.unwrap();
+            drop(client);
+        });
+        let result = timeout(
+            TokioDuration::from_secs(1),
+            wait_for_authorization(&mut BufReader::new(server), authorization),
+        )
+        .await
+        .expect("cancel without waiting for OAuth timeout");
+        assert!(result.unwrap_err().to_string().contains("cancelled"));
+        disconnect.await.unwrap();
+        assert!(TcpListener::bind(address).await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn connected_client_can_finish_authorization() {
+        let (_client, server) = tokio::io::duplex(64);
+        let result = wait_for_authorization(&mut BufReader::new(server), async { Ok(42) })
+            .await
+            .unwrap();
+        assert_eq!(result, 42);
+    }
+
+    #[tokio::test]
+    async fn authorization_rejects_pipelined_requests_without_consuming_them() {
+        let (mut client, server) = tokio::io::duplex(64);
+        client.write_all(b"next request\n").await.unwrap();
+        let mut reader = BufReader::new(server);
+        let error = wait_for_authorization(&mut reader, std::future::pending::<Result<()>>())
+            .await
+            .unwrap_err();
+        assert!(error.to_string().contains("dedicated IPC connection"));
+        let mut next = String::new();
+        reader.read_line(&mut next).await.unwrap();
+        assert_eq!(next, "next request\n");
+    }
 
     #[test]
     fn refresh_response_preserves_omitted_token_fields() {

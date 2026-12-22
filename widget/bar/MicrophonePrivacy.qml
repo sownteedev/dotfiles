@@ -11,13 +11,33 @@ import Quickshell.Widgets
 MouseArea {
     id: root
 
+    property real audioLevel: targetAudioLevel
+    property real audioPeak: 0
     required property var parentWindow
+    readonly property real targetAudioLevel: visible ? Math.pow(Math.max(0, Math.min(1, (audioPeak - 0.01) / 0.99)), 0.55) : 0
+
+    function refreshAudioPeak() {
+        var maximum = 0;
+        for (var index = 0; index < microphoneMeters.count; ++index) {
+            var meter = microphoneMeters.itemAt(index);
+            if (meter)
+                maximum = Math.max(maximum, meter.level);
+        }
+        audioPeak = maximum;
+    }
 
     cursorShape: Qt.PointingHandCursor
     hoverEnabled: true
     implicitHeight: 30
     implicitWidth: 26
     visible: AudioService.microphoneInUse
+
+    Behavior on audioLevel {
+        NumberAnimation {
+            duration: Config.animationDuration(root.targetAudioLevel > root.audioLevel ? 60 : 180)
+            easing.type: Easing.OutCubic
+        }
+    }
 
     onClicked: {
         if (popupLoader.active)
@@ -36,6 +56,30 @@ MouseArea {
         }
     }
 
+    Repeater {
+        id: microphoneMeters
+
+        model: AudioService.microphoneNodes
+
+        delegate: Item {
+            id: microphoneMeter
+
+            readonly property real level: barPeakMonitor.enabled ? Math.max(0, Math.min(1, Number(barPeakMonitor.peak) || 0)) : 0
+            required property var modelData
+
+            onLevelChanged: root.refreshAudioPeak()
+
+            PwNodePeakMonitor {
+                id: barPeakMonitor
+
+                enabled: root.visible && !!microphoneMeter.modelData && !!microphoneMeter.modelData.audio && !microphoneMeter.modelData.audio.muted
+                node: microphoneMeter.modelData
+            }
+        }
+
+        onItemAdded: root.refreshAudioPeak()
+        onItemRemoved: Qt.callLater(root.refreshAudioPeak)
+    }
     Item {
         anchors.centerIn: parent
         height: Md3.barIconSize
@@ -60,8 +104,23 @@ MouseArea {
         }
         ColorOverlay {
             anchors.fill: microphoneIcon
-            color: Config.md3.tertiary
+            color: Config.alpha(Config.md3.tertiary, 0.45)
             source: microphoneIcon
+        }
+        Item {
+            anchors.bottom: microphoneIcon.bottom
+            anchors.horizontalCenter: microphoneIcon.horizontalCenter
+            clip: true
+            height: microphoneIcon.height * root.audioLevel
+            width: microphoneIcon.width
+
+            ColorOverlay {
+                anchors.bottom: parent.bottom
+                color: Config.md3.tertiary
+                height: microphoneIcon.height
+                source: microphoneIcon
+                width: microphoneIcon.width
+            }
         }
         Rectangle {
             anchors.bottom: parent.bottom

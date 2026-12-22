@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+source_dir="$(cd -- "$(dirname -- "$0")" && pwd)"
+target_dir="${1:-$HOME/.local/lib/sownteeshell}"
+flags=$(pkg-config --cflags --libs Qt6Gui)
+read -r -a qt_flags <<< "$flags"
+mkdir -p "$target_dir"
+binary=$(mktemp "$target_dir/.umbriel-app-icon.XXXXXX")
+trap 'rm -f -- "$binary"' EXIT
+"${CXX:-c++}" -std=c++17 -O2 "$source_dir/app_icon.cpp" -o "$binary" "${qt_flags[@]}"
+chmod 755 "$binary"
+mv -f -- "$binary" "$target_dir/umbriel-app-icon"

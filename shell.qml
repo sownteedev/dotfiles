@@ -145,31 +145,19 @@ ShellRoot {
         model: Quickshell.screens
 
         delegate: Component {
-            EdgeTrigger {
+            Scope {
+                id: controlEdges
+
                 required property var modelData
 
-                edgeSide: Qt.LeftEdge
-                screen: modelData
-
-                onDragFinished: shouldOpen => StateManager.finishControlLeftEdgeDrag(shouldOpen)
-                onDragMoved: progress => StateManager.updateControlLeftEdgeDrag(progress)
-                onDragStarted: StateManager.beginControlLeftEdgeDrag(modelData)
-            }
-        }
-    }
-    Variants {
-        model: Quickshell.screens
-
-        delegate: Component {
-            EdgeTrigger {
-                required property var modelData
-
-                edgeSide: Qt.RightEdge
-                screen: modelData
-
-                onDragFinished: shouldOpen => StateManager.finishControlRightEdgeDrag(shouldOpen)
-                onDragMoved: progress => StateManager.updateControlRightEdgeDrag(progress)
-                onDragStarted: StateManager.beginControlRightEdgeDrag(modelData)
+                ControlEdge {
+                    edgeSide: Qt.LeftEdge
+                    screen: controlEdges.modelData
+                }
+                ControlEdge {
+                    edgeSide: Qt.RightEdge
+                    screen: controlEdges.modelData
+                }
             }
         }
     }
@@ -536,13 +524,29 @@ ShellRoot {
             IdleDimService.hide();
             return true;
         }
+        function lock() {
+            IdleDimService.lockSession();
+        }
+        function powerOff() {
+            IdleDimService.lockAndPowerOff();
+        }
         function show(): bool {
             IdleDimService.show();
             return true;
         }
+        function sleep() {
+            IdleDimService.requestSleep();
+        }
         function status(): string {
             return JSON.stringify({
-                "active": IdleDimService.active
+                "active": IdleDimService.active,
+                "policyEnabled": IdleDimService.policyEnabled,
+                "inhibited": QuickSettingsService.idleDisplayInhibited,
+                "displayInhibited": QuickSettingsService.idleDisplayInhibited,
+                "sleepInhibited": QuickSettingsService.idleSleepInhibited,
+                "sleepPolicyEnabled": IdleDimService.sleepPolicyEnabled,
+                "mediaPlaying": MediaService.anyPlaying,
+                "mediaKeepsDisplayAwake": MediaService.displayPlaybackActive
             });
         }
 
@@ -653,7 +657,7 @@ ShellRoot {
             root.hideLazyWindow(calendarAppLoader, "closeCalendar");
         }
         function show() {
-            root.showLazyWindow(calendarAppLoader, "openCalendar");
+            StateManager.showCalendarApp();
         }
         function status(): string {
             return JSON.stringify({
@@ -665,9 +669,7 @@ ShellRoot {
             });
         }
         function toggle() {
-            root.toggleLazyWindow(calendarAppLoader, "openCalendar", "closeCalendar", item => {
-                return item.visible && item.active;
-            });
+            StateManager.toggleCalendarApp();
         }
 
         target: "calendar"
@@ -677,7 +679,7 @@ ShellRoot {
             root.hideLazyWindow(settingsHubLoader, "closeSettings");
         }
         function show() {
-            root.showLazyWindow(settingsHubLoader, "openSettings");
+            StateManager.showSettingsHub();
         }
         function status(): string {
             return JSON.stringify({
@@ -689,9 +691,7 @@ ShellRoot {
             });
         }
         function toggle() {
-            root.toggleLazyWindow(settingsHubLoader, "openSettings", "closeSettings", item => {
-                return item.visible && item.active;
-            });
+            StateManager.toggleSettingsHub();
         }
 
         target: "settings"
@@ -727,6 +727,9 @@ ShellRoot {
         target: "lockscreen"
     }
     IpcHandler {
+        function receiveScreenshot(request: string, image: string, directory: string, saved: bool, copy: bool): bool {
+            return CaptureService.receiveScreenshot(request, image, directory, saved, copy);
+        }
         function screenshot() {
             CaptureService.screenshot();
         }
@@ -768,5 +771,28 @@ ShellRoot {
         }
 
         target: QuickSettingsService
+    }
+
+    component ControlEdge: EdgeTrigger {
+        overlay: StateManager.controlNeedsOverlay(screen)
+
+        onDragFinished: (side, shouldOpen) => {
+            if (side === Qt.LeftEdge)
+                StateManager.finishControlLeftEdgeDrag(shouldOpen);
+            else
+                StateManager.finishControlRightEdgeDrag(shouldOpen);
+        }
+        onDragMoved: (side, progress) => {
+            if (side === Qt.LeftEdge)
+                StateManager.updateControlLeftEdgeDrag(progress);
+            else
+                StateManager.updateControlRightEdgeDrag(progress);
+        }
+        onDragStarted: (side, targetScreen) => {
+            if (side === Qt.LeftEdge)
+                StateManager.beginControlLeftEdgeDrag(targetScreen);
+            else
+                StateManager.beginControlRightEdgeDrag(targetScreen);
+        }
     }
 }

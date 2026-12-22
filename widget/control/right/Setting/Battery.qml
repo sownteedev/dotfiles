@@ -354,60 +354,6 @@ Item {
                         visible: BatteryService.gpuPower !== "N/A"
                     }
                 }
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: healthWarningContent.implicitHeight + 24
-                    border.color: Config.alpha(Config.md3.error, 0.28)
-                    border.width: 1
-                    color: Config.alpha(Config.md3.error_container, 0.76)
-                    radius: 12
-                    visible: BatteryService.healthNumeric >= 0 && BatteryService.healthNumeric < 75
-
-                    RowLayout {
-                        id: healthWarningContent
-
-                        anchors.fill: parent
-                        anchors.margins: 12
-                        spacing: 11
-
-                        Md3Icon {
-                            Layout.preferredHeight: 20
-                            Layout.preferredWidth: 20
-                            color: Config.md3.on_error_container
-                            filled: true
-                            name: "dialog-warning-symbolic"
-                            size: 20
-                        }
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 2
-
-                            Text {
-                                Layout.fillWidth: true
-                                color: Config.md3.on_error_container
-                                font.family: Config.fontName
-                                font.letterSpacing: Md3.typeScale.titleMedium.letterSpacing
-                                font.pixelSize: Md3.typeScale.titleMedium.size
-                                font.weight: Font.DemiBold
-                                lineHeight: Md3.typeScale.titleMedium.lineHeight
-                                lineHeightMode: Text.FixedHeight
-                                text: qsTr("Battery health is reduced")
-                            }
-                            Text {
-                                Layout.fillWidth: true
-                                color: Config.alpha(Config.md3.on_error_container, 0.76)
-                                font.family: Config.fontName
-                                font.letterSpacing: Md3.typeScale.bodyMedium.letterSpacing
-                                font.pixelSize: Md3.typeScale.bodyMedium.size
-                                font.weight: Md3.typeScale.bodyMedium.weight
-                                lineHeight: Md3.typeScale.bodyMedium.lineHeight
-                                lineHeightMode: Text.FixedHeight
-                                text: qsTr("Usable capacity is %1 of the original design capacity.").arg(BatteryService.health)
-                                wrapMode: Text.Wrap
-                            }
-                        }
-                    }
-                }
             }
             SettingsSectionCard {
                 accentColor: Config.md3.tertiary

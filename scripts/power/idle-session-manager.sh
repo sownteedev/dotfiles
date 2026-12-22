@@ -13,6 +13,8 @@ readonly LOCKED_DISPLAY_TIMEOUT="${6:-60}"
 readonly DIM_DURATION="${7:-5}"
 readonly REQUESTED_SLEEP_ACTION="${8:-suspend}"
 readonly RESPECT_INHIBITORS="${9:-true}"
+readonly DISPLAY_INHIBITED="${10:-false}"
+readonly SLEEP_INHIBITED="${11:-$DISPLAY_INHIBITED}"
 readonly UNIT="sownteeshell-idle.service"
 readonly LEGACY_UNIT="quickshell-idle.service"
 readonly SHELL_CONFIG="${HOME}/Dotfiles/sownteeshell/shell.qml"
@@ -64,27 +66,30 @@ case "$ACTION" in
 
         ipc_command="/usr/bin/timeout --signal=TERM 1s quickshell ipc -p \"${SHELL_CONFIG}\" call"
         lock_command="${ipc_command} lockscreen lock >/dev/null"
+        idle_lock_command="${ipc_command} idleDim lock >/dev/null"
         dim_show_command="${ipc_command} idleDim show >/dev/null"
         dim_hide_command="${ipc_command} idleDim hide >/dev/null"
-        unlocked_lock_command="if [ \"\$(${ipc_command} lockscreen status 2>/dev/null | jq -r .locked)\" != true ]; then ${lock_command}; fi"
+        unlocked_lock_command="if [ \"\$(${ipc_command} lockscreen status 2>/dev/null | jq -r .locked)\" != true ]; then ${idle_lock_command}; fi"
         unlocked_dim_command="if [ \"\$(${ipc_command} lockscreen status 2>/dev/null | jq -r .locked)\" != true ]; then ${dim_show_command}; fi"
         locked_dim_command="if [ \"\$(${ipc_command} lockscreen status 2>/dev/null | jq -r .locked)\" = true ]; then ${dim_show_command}; fi"
-        locked_display_command="if [ \"\$(${ipc_command} lockscreen status 2>/dev/null | jq -r .locked)\" = true ]; then niri msg action power-off-monitors; fi"
+        display_off_command="${ipc_command} idleDim powerOff >/dev/null"
+        locked_display_command="if [ \"\$(${ipc_command} lockscreen status 2>/dev/null | jq -r .locked)\" = true ]; then ${display_off_command}; fi"
         retry_face_command="${ipc_command} lockscreen retryFace >/dev/null"
-        display_off_command="niri msg action power-off-monitors"
         swayidle_args=(/usr/bin/swayidle -w)
+        session_environment=()
+        for variable in WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP UMBRIEL_SOCKET; do
+            session_environment+=("--setenv=${variable}=${!variable-}")
+        done
 
-        if (( LOCKED_DISPLAY_TIMEOUT > 0 )); then
+        if [[ "$DISPLAY_INHIBITED" != true ]] && (( LOCKED_DISPLAY_TIMEOUT > 0 )); then
             locked_dim_timeout=$((LOCKED_DISPLAY_TIMEOUT - DIM_DURATION))
             if (( DIM_DURATION > 0 && locked_dim_timeout > 0 )); then
                 swayidle_args+=(timeout "$locked_dim_timeout" "$locked_dim_command" resume "$dim_hide_command")
             fi
             swayidle_args+=(timeout "$LOCKED_DISPLAY_TIMEOUT" "$locked_display_command" resume "${dim_hide_command}; ${retry_face_command}")
         fi
-        if [[ "$RESPECT_INHIBITORS" == true ]]; then
-            if (( LOCK_TIMEOUT > 0 && LOCK_TIMEOUT == DISPLAY_TIMEOUT )); then
-                display_off_command="${lock_command} && ${display_off_command}"
-            elif (( LOCK_TIMEOUT > 0 )); then
+        if [[ "$DISPLAY_INHIBITED" != true && "$RESPECT_INHIBITORS" == true ]]; then
+            if (( LOCK_TIMEOUT > 0 && LOCK_TIMEOUT != DISPLAY_TIMEOUT )); then
                 swayidle_args+=(timeout "$LOCK_TIMEOUT" "$unlocked_lock_command")
             fi
             if (( DISPLAY_TIMEOUT > 0 )); then
@@ -95,13 +100,14 @@ case "$ACTION" in
                 fi
                 swayidle_args+=(timeout "$DISPLAY_TIMEOUT" "$unlocked_display_command" resume "${dim_hide_command}; ${retry_face_command}")
             fi
-            if (( SUSPEND_TIMEOUT > 0 )) && [[ "$sleep_action" != none ]]; then
-                swayidle_args+=(timeout "$SUSPEND_TIMEOUT" "systemctl ${sleep_action}")
-            fi
+        fi
+        if [[ "$SLEEP_INHIBITED" != true && "$RESPECT_INHIBITORS" == true && "$sleep_action" != none ]] && (( SUSPEND_TIMEOUT > 0 )); then
+            swayidle_args+=(timeout "$SUSPEND_TIMEOUT" "${ipc_command} idleDim sleep >/dev/null")
         fi
         if [[ "$LOCK_BEFORE_SLEEP" == true ]]; then
             swayidle_args+=(before-sleep "$lock_command")
         fi
+        swayidle_args+=(after-resume "$dim_hide_command")
 
         systemd-run \
             --user \
@@ -110,6 +116,7 @@ case "$ACTION" in
             --collect \
             --property=KillMode=control-group \
             --description="SownteeShell idle policy" \
+            "${session_environment[@]}" \
             "${swayidle_args[@]}"
         ;;
     disable)
@@ -117,7 +124,7 @@ case "$ACTION" in
         hide_dim
         ;;
     *)
-        printf 'Usage: %s apply|disable|capabilities [lock] [display] [sleep] [lock-before-sleep] [locked-display] [dim-duration] [sleep-action] [respect-inhibitors]\n' "$0" >&2
+        printf 'Usage: %s apply|disable|capabilities [lock] [display] [sleep] [lock-before-sleep] [locked-display] [dim-duration] [sleep-action] [respect-inhibitors] [display-inhibited] [sleep-inhibited]\n' "$0" >&2
         exit 2
         ;;
 esac

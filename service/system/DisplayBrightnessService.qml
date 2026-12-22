@@ -1,7 +1,5 @@
 pragma Singleton
 import QtQuick
-import Quickshell.Io
-import "../../"
 import ".."
 
 QtObject {
@@ -9,7 +7,6 @@ QtObject {
 
     readonly property bool available: internalOutput ? BrightnessService.available : externalAvailable
     readonly property string backendLabel: internalOutput ? "Laptop backlight" : externalAvailable ? "DDC/CI • " + outputName : externalError
-    readonly property string coreRunner: Config.sownteeshellDir + "/backend/rust/core-daemon/run-core-daemon"
     property bool externalAvailable: false
     property int externalBus: -1
     property string externalError: "Select a display"
@@ -17,20 +14,13 @@ QtObject {
     property real externalRequestedValue: -1
     property real externalValue: 0
     readonly property bool internalOutput: DisplayService.isInternalOutput(outputName)
+    property string outputIdentity: ""
     property string outputName: ""
-    property string pendingProbeOutput: ""
     property CoreRequest probe: CoreRequest {
         timeoutMs: 12000
 
-        onFailed: message => {
-            root.externalAvailable = false;
-            root.externalError = String(message || qsTr("Could not read external display brightness"));
-            root.finishProbe();
-        }
-        onSucceeded: response => {
-            root.applyResponse(response);
-            root.finishProbe();
-        }
+        onFailed: message => root.brightnessFailed(message)
+        onSucceeded: response => root.applyResponse(response)
     }
     readonly property bool probing: probe.active
     property Timer setDelay: Timer {
@@ -39,52 +29,48 @@ QtObject {
 
         onTriggered: root.applyExternalValue()
     }
-    property Process setter: Process {
-        stdout: StdioCollector {
-            id: setterOutput
-        }
+    property CoreRequest setter: CoreRequest {
+        cancellable: false
+        timeoutMs: 12000
 
-        onExited: (exitCode, exitStatus) => {
-            root.applyResponse(setterOutput.text);
-            if (root.externalRequestedValue >= 0 && Math.abs(root.externalRequestedValue - root.externalValue) > 0.005)
+        onFailed: message => root.brightnessFailed(message)
+        onSucceeded: response => {
+            if (root.externalRequestedValue < 0)
+                root.applyResponse(response);
+            else if (!root.setDelay.running)
                 root.setDelay.restart();
         }
     }
     readonly property real value: internalOutput ? BrightnessService.value : externalValue
 
     function applyExternalValue() {
-        if (internalOutput || outputName === "" || setter.running || externalRequestedValue < 0)
+        if (internalOutput || !externalAvailable || setter.active || externalRequestedValue < 0)
             return;
-        setter.command = [coreRunner, "display-ddc-set", outputName, String(externalRequestedValue), String(externalBus), String(externalMaximum)];
-        setter.running = true;
-    }
-    function applyResponse(payload) {
-        try {
-            var result = typeof payload === "string" ? JSON.parse(String(payload || "").trim() || "{}") : (payload || {});
-            if (String(result.output || "") !== outputName)
-                return;
-            externalAvailable = result.available === true;
-            externalError = String(result.error || (externalAvailable ? "DDC/CI • " + outputName : "Brightness unavailable"));
-            if (externalAvailable) {
-                externalBus = Number(result.bus);
-                externalMaximum = Math.max(1, Number(result.maximum) || 100);
-                externalValue = Math.max(0, Math.min(1, Number(result.value) || 0));
-                if (!setter.running)
-                    externalRequestedValue = externalValue;
-            }
-        } catch (error) {
-            externalAvailable = false;
-            externalError = "Could not read external display brightness";
-        }
-    }
-    function finishProbe() {
-        if (pendingProbeOutput === "")
-            return;
-        var nextOutput = pendingProbeOutput;
-        pendingProbeOutput = "";
-        Qt.callLater(function () {
-            root.startProbe(nextOutput);
+        const requested = externalRequestedValue;
+        externalRequestedValue = -1;
+        setter.start("display.ddc.set", {
+            "output": outputName,
+            "value": requested,
+            "bus": externalBus,
+            "maximum": externalMaximum
         });
+    }
+    function applyResponse(result) {
+        if (!result || result.output !== outputName)
+            return;
+        if (!result.available || !(result.bus >= 0)) {
+            brightnessFailed(result.error);
+            return;
+        }
+        externalBus = Number(result.bus);
+        externalMaximum = Math.max(1, Number(result.maximum) || 100);
+        externalValue = Math.max(0, Math.min(1, Number(result.value) || 0));
+        externalAvailable = true;
+    }
+    function brightnessFailed(message) {
+        externalRequestedValue = -1;
+        externalAvailable = false;
+        externalError = String(message || qsTr("Brightness unavailable"));
     }
     function refresh() {
         if (outputName === "") {
@@ -96,13 +82,27 @@ QtObject {
             BrightnessService.refresh();
             return;
         }
-        startProbe(outputName);
+        if (!probe.active && !setter.active && externalRequestedValue < 0)
+            probe.start("display.ddc.get", {
+                "output": outputName
+            });
     }
     function selectOutput(name) {
-        outputName = String(name || "");
+        const next = String(name || "");
+        const identity = DisplayService.configIdentity(next);
+        if (outputName === next && outputIdentity === identity)
+            return;
+        setDelay.stop();
+        probe.cancel();
+        setter.stop(false, false);
+        externalAvailable = false;
+        externalValue = 0;
+        externalError = qsTr("Checking brightness…");
         externalBus = -1;
         externalMaximum = 100;
         externalRequestedValue = -1;
+        outputIdentity = identity;
+        outputName = next;
         refresh();
     }
     function setValue(newValue) {
@@ -113,17 +113,9 @@ QtObject {
         }
         if (!externalAvailable)
             return;
+        probe.cancel();
         externalValue = nextValue;
         externalRequestedValue = nextValue;
         setDelay.restart();
-    }
-    function startProbe(name) {
-        if (probe.active) {
-            pendingProbeOutput = name;
-            return;
-        }
-        probe.start("display.ddc.get", {
-            "output": name
-        });
     }
 }

@@ -3,6 +3,7 @@ LauncherAppIcon 1.0 LauncherAppIcon.qml
 LauncherCalc 1.0 LauncherCalc.qml
 LauncherClipboard 1.0 LauncherClipboard.qml
 LauncherEmoji 1.0 LauncherEmoji.qml
+LauncherFileIcon 1.0 LauncherFileIcon.qml
 LauncherFiles 1.0 LauncherFiles.qml
 LauncherGroupIcon 1.0 LauncherGroupIcon.qml
 LauncherGroupPopup 1.0 LauncherGroupPopup.qml

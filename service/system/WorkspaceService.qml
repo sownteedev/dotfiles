@@ -3,6 +3,8 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import "../../"
+import ".."
+import "CompositorData.js" as CompositorData
 
 QtObject {
     id: root
@@ -10,7 +12,7 @@ QtObject {
     property var activeWindowByOutput: ({})
     property string activeWindowId: ""
     property var activeWindowsByOutput: ({})
-    property int activeWorkspaceId: -1
+    property var activeWorkspaceId: -1
     property var activeWorkspaceIdByOutput: ({})
     property Timer debounceTimer: Timer {
         interval: 50
@@ -19,57 +21,41 @@ QtObject {
         onTriggered: root.refresh()
     }
     property Process eventStream: Process {
-        command: ["niri", "msg", "--json", "event-stream"]
+        command: CompositorService.eventCommand
         running: true
 
         stdout: SplitParser {
             onRead: line => {
-                root.handleNiriEvent(line);
-                root.debounceTimer.restart();
+                root.handleUmbrielEvent(line);
+                if (!root.debounceTimer.running)
+                    root.debounceTimer.start();
             }
         }
 
         Component.onDestruction: running = false
-    }
-    property var floatingByOutput: ({})
-    readonly property string floatingStatePath: (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/niri-floating-workspaces.json"
-    property FileView floatingStateWatcher: FileView {
-        path: root.floatingStatePath
-        printErrors: false
-        watchChanges: true
-
-        onFileChanged: reload()
-        onTextChanged: {
-            if (loaded)
-                root.debounceTimer.restart();
+        onExited: {
+            root.spreadOpen = false;
+            CompositorService.connected = false;
+            root.reconnectTimer.restart();
         }
     }
+    property var floatingByOutput: ({})
     property string focusedOutputName: ""
     property bool isWorkspaceFloating: false
+    property var layoutModeByOutput: ({})
     property var outputNames: []
     property bool overviewOpen: false
     property string overviewWindowId: ""
-    property Process queryData: Process {
-        command: ["sh", "-c", "workspaces=$(niri msg --json workspaces) || exit 1; windows=$(niri msg --json windows) || exit 1; overview=$(niri msg --json overview-state 2>/dev/null || printf '{\"is_open\":false}'); floating=$(cat \"$1\" 2>/dev/null || printf '{}'); printf '{\"workspaces\":%s,\"windows\":%s,\"overview\":%s,\"floating\":%s}\\n' \"$workspaces\" \"$windows\" \"$overview\" \"$floating\"", "workspace-query", root.floatingStatePath]
-        running: false
+    property Timer reconnectTimer: Timer {
+        interval: 1000
 
-        stdout: StdioCollector {
-            onStreamFinished: {
-                var rawText = text.trim();
-                if (rawText !== "")
-                    root.parseNiriData(rawText);
-            }
-        }
-
-        onExited: {
-            if (root.refreshPending) {
-                root.refreshPending = false;
-                Qt.callLater(root.refresh);
-            }
+        onTriggered: {
+            if (root.eventStream.running)
+                return;
+            root.umbrielState = ({});
+            root.eventStream.running = true;
         }
     }
-    property bool refreshPending: false
-
     // Process objects survive hot reload. Force a fresh authoritative snapshot
     // after the new engine has restored the singleton and its event stream.
     property Timer reloadRefreshTimer: Timer {
@@ -84,6 +70,8 @@ QtObject {
             });
         }
     }
+    property bool spreadOpen: false
+    property var umbrielState: ({})
     property bool windowDragActive: false
     property Process windowMoveProcess: Process {
         stderr: StdioCollector {
@@ -134,6 +122,180 @@ QtObject {
         }
         return false;
     }
+    function applyWorkspaceSnapshot(text) {
+        try {
+            var data = typeof text === "string" ? JSON.parse(text) : text;
+            var wsList = data.workspaces || [];
+            var winList = data.windows || [];
+            var overviewOpen = data.overview && data.overview.is_open === true;
+            root.overviewOpen = overviewOpen;
+            if (!overviewOpen)
+                root.overviewWindowId = "";
+            var focusedWindow = null;
+            var newActiveWindowId = "";
+            var newActiveWorkspaceId = -1;
+            var newFocusedOutputName = "";
+            for (var i = 0; i < winList.length; i++) {
+                if (winList[i].is_focused) {
+                    focusedWindow = winList[i];
+                    newActiveWindowId = String(winList[i].id);
+                    break;
+                }
+            }
+            for (var j = 0; j < wsList.length; j++) {
+                if (wsList[j].is_focused) {
+                    newActiveWorkspaceId = wsList[j].id;
+                    newFocusedOutputName = String(wsList[j].output || "");
+                    if ((overviewOpen || newActiveWindowId === "") && wsList[j].active_window_id !== null && wsList[j].active_window_id !== undefined)
+                        newActiveWindowId = String(wsList[j].active_window_id);
+                }
+            }
+            if (data.focused_output)
+                newFocusedOutputName = data.focused_output;
+            var outputSet = {};
+            var newOutputNames = [];
+            var newActiveWorkspaceIdByOutput = {};
+            for (var outputIndex = 0; outputIndex < wsList.length; outputIndex++) {
+                var outputName = String(wsList[outputIndex].output || "");
+                if (outputName !== "" && !outputSet[outputName]) {
+                    outputSet[outputName] = true;
+                    newOutputNames.push(outputName);
+                }
+                if (outputName !== "" && wsList[outputIndex].is_active)
+                    newActiveWorkspaceIdByOutput[outputName] = wsList[outputIndex].id;
+            }
+            newOutputNames.sort();
+            var floatingData = data.floating || {};
+            var floating = false;
+            if (newActiveWorkspaceId !== -1 && floatingData[String(newActiveWorkspaceId)])
+                floating = true;
+            var newFloatingByOutput = {};
+            var newLayoutModeByOutput = {};
+            for (var floatingIndex = 0; floatingIndex < wsList.length; floatingIndex++) {
+                var floatingWorkspace = wsList[floatingIndex];
+                var floatingOutput = String(floatingWorkspace.output || "");
+                if (floatingWorkspace.is_active && floatingOutput !== "") {
+                    newFloatingByOutput[floatingOutput] = floatingData[String(floatingWorkspace.id)] === true;
+                    newLayoutModeByOutput[floatingOutput] = floatingWorkspace.layout_mode || (newFloatingByOutput[floatingOutput] ? "stacking" : "scrolling");
+                }
+            }
+
+            var newWorkspaceIdByWindow = {};
+            var windowsByWorkspace = {};
+            for (var k = 0; k < winList.length; k++) {
+                var win = winList[k];
+                var windowId = String(win.id || "");
+                var wsId = win.workspace_id;
+                if (wsId === null || wsId === undefined)
+                    continue;
+
+                var resolvedWindow = win;
+                if (windowId !== "")
+                    newWorkspaceIdByWindow[windowId] = wsId;
+                if (!windowsByWorkspace[wsId])
+                    windowsByWorkspace[wsId] = [];
+
+                windowsByWorkspace[wsId].push(resolvedWindow);
+            }
+            root.workspaceIdByWindow = newWorkspaceIdByWindow;
+            var overviewWindowWorkspaceId = overviewOpen && root.overviewWindowId !== "" ? newWorkspaceIdByWindow[root.overviewWindowId] : undefined;
+            if (overviewWindowWorkspaceId !== undefined && String(overviewWindowWorkspaceId) === String(newActiveWorkspaceId))
+                newActiveWindowId = root.overviewWindowId;
+            for (var wsIdKey in windowsByWorkspace) {
+                var workspaceIsFloating = floatingData[String(wsIdKey)] === true;
+                windowsByWorkspace[wsIdKey].sort(function (a, b) {
+                    return root.compareWindowsByLayout(a, b, workspaceIsFloating);
+                });
+            }
+            var processed = [];
+            for (var m = 0; m < wsList.length; m++) {
+                var ws = wsList[m];
+                var wsWins = windowsByWorkspace[ws.id] || [];
+                processed.push({
+                    "id": ws.id,
+                    "idx": ws.idx,
+                    "active_window_id": ws.active_window_id === undefined ? null : ws.active_window_id,
+                    "is_active": ws.is_active,
+                    "is_focused": ws.is_focused,
+                    "name": String(ws.name || ""),
+                    "output": String(ws.output || ""),
+                    "layout_mode": ws.layout_mode || "",
+                    "windows": wsWins
+                });
+            }
+            processed.sort(function (a, b) {
+                if (a.output === b.output)
+                    return a.idx - b.idx;
+                return a.output < b.output ? -1 : 1;
+            });
+            var newActiveWindowByOutput = {};
+            var newActiveWindowsByOutput = {};
+            for (var activeWorkspaceIndex = 0; activeWorkspaceIndex < processed.length; activeWorkspaceIndex++) {
+                var activeWorkspace = processed[activeWorkspaceIndex];
+                if (!activeWorkspace.is_active || activeWorkspace.output === "")
+                    continue;
+
+                newActiveWindowsByOutput[activeWorkspace.output] = activeWorkspace.windows;
+                var activeCandidate = null;
+                var activeCandidateId = activeWorkspace.active_window_id;
+                var focusedWindowWorkspaceId = focusedWindow ? newWorkspaceIdByWindow[String(focusedWindow.id || "")] : undefined;
+                if (overviewOpen && root.overviewWindowId !== "" && String(overviewWindowWorkspaceId) === String(activeWorkspace.id))
+                    activeCandidateId = root.overviewWindowId;
+                else if (!overviewOpen && focusedWindow && activeWorkspace.output === newFocusedOutputName && String(focusedWindowWorkspaceId) === String(activeWorkspace.id))
+                    activeCandidateId = focusedWindow.id;
+                else if ((activeCandidateId === null || activeCandidateId === undefined) && activeWorkspace.output === newFocusedOutputName && newActiveWindowId !== "")
+                    activeCandidateId = newActiveWindowId;
+                if (activeCandidateId !== null && activeCandidateId !== undefined && String(activeCandidateId) !== "") {
+                    for (var focusedWindowIndex = 0; focusedWindowIndex < activeWorkspace.windows.length; focusedWindowIndex++) {
+                        if (String(activeWorkspace.windows[focusedWindowIndex].id) === String(activeCandidateId)) {
+                            activeCandidate = activeWorkspace.windows[focusedWindowIndex];
+                            break;
+                        }
+                    }
+                }
+                newActiveWindowByOutput[activeWorkspace.output] = root.windowSummary(activeCandidate);
+            }
+            var needsRebuild = root.workspaces.length !== processed.length;
+            if (!needsRebuild) {
+                for (var n = 0; n < processed.length && !needsRebuild; n++) {
+                    if (root.workspaces[n].id !== processed[n].id || root.workspaces[n].idx !== processed[n].idx || root.workspaces[n].output !== processed[n].output || root.workspaces[n].name !== processed[n].name || root.workspaces[n].layout_mode !== processed[n].layout_mode || root.workspaces[n].windows.length !== processed[n].windows.length) {
+                        needsRebuild = true;
+                        break;
+                    }
+                    for (var p = 0; p < processed[n].windows.length; p++) {
+                        if (root.workspaces[n].windows[p].id !== processed[n].windows[p].id || root.windowMetadataChanged(root.workspaces[n].windows[p], processed[n].windows[p])) {
+                            needsRebuild = true;
+                            break;
+                        }
+                    }
+                }
+            }
+            root.activeWindowId = newActiveWindowId;
+            root.activeWorkspaceId = newActiveWorkspaceId;
+            if (JSON.stringify(root.activeWorkspaceIdByOutput) !== JSON.stringify(newActiveWorkspaceIdByOutput))
+                root.activeWorkspaceIdByOutput = newActiveWorkspaceIdByOutput;
+            if (JSON.stringify(root.activeWindowByOutput) !== JSON.stringify(newActiveWindowByOutput))
+                root.activeWindowByOutput = newActiveWindowByOutput;
+            if (JSON.stringify(root.activeWindowsByOutput) !== JSON.stringify(newActiveWindowsByOutput))
+                root.activeWindowsByOutput = newActiveWindowsByOutput;
+            root.focusedOutputName = newFocusedOutputName;
+            if (root.isWorkspaceFloating !== floating)
+                root.isWorkspaceFloating = floating;
+            root.outputNames = newOutputNames;
+            if (JSON.stringify(root.floatingByOutput) !== JSON.stringify(newFloatingByOutput))
+                root.floatingByOutput = newFloatingByOutput;
+            if (JSON.stringify(root.layoutModeByOutput) !== JSON.stringify(newLayoutModeByOutput))
+                root.layoutModeByOutput = newLayoutModeByOutput;
+
+            if (needsRebuild)
+                root.workspaces = processed;
+        } catch (error) {
+            console.error("Failed to parse workspaces data:", error);
+        }
+    }
+    function compareWindowIds(first, second) {
+        return String(first) < String(second) ? -1 : String(first) > String(second) ? 1 : 0;
+    }
     function compareWindowsByLayout(a, b, workspaceIsFloating) {
         var aFloating = Boolean(a && (a.is_floating === true || workspaceIsFloating));
         var bFloating = Boolean(b && (b.is_floating === true || workspaceIsFloating));
@@ -154,7 +316,16 @@ QtObject {
             if (aY !== bY)
                 return aY - bY;
 
-            return Number(a.id || 0) - Number(b.id || 0);
+            return root.compareWindowIds(a.id, b.id);
+        }
+
+        if (!root.layoutPositionIsValid((a.layout || {}).pos_in_scrolling_layout) && !root.layoutPositionIsValid((b.layout || {}).pos_in_scrolling_layout)) {
+            var horizontal = windowLayoutCoordinate(a, "tile_pos_in_workspace_view", 0) - windowLayoutCoordinate(b, "tile_pos_in_workspace_view", 0);
+            if (horizontal !== 0)
+                return horizontal;
+            var vertical = windowLayoutCoordinate(a, "tile_pos_in_workspace_view", 1) - windowLayoutCoordinate(b, "tile_pos_in_workspace_view", 1);
+            if (vertical !== 0)
+                return vertical;
         }
 
         var aCol = windowLayoutCoordinate(a, "pos_in_scrolling_layout", 0);
@@ -167,68 +338,27 @@ QtObject {
         if (aRow !== bRow)
             return aRow - bRow;
 
-        return Number(a.id || 0) - Number(b.id || 0);
+        return root.compareWindowIds(a.id, b.id);
     }
     function focusWorkspace(workspace) {
-        var reference = workspaceReference(workspace);
-        var output = String(workspace && workspace.output || "");
-        if (reference === "")
-            return;
-
-        if (output !== "" && output !== focusedOutputName) {
-            Quickshell.execDetached(["sh", "-c", "niri msg action focus-monitor \"$1\" && niri msg action focus-workspace \"$2\"", "workspace-focus", output, reference]);
-        } else {
-            Quickshell.execDetached(["niri", "msg", "action", "focus-workspace", reference]);
-        }
+        if (workspace)
+            Quickshell.execDetached(CompositorService.umbrielCommand("focus-workspace", {
+                "id": workspace.id
+            }));
     }
-    function handleNiriEvent(line) {
-        var text = String(line || "").trim();
-        if (text === "")
-            return;
-
+    function handleUmbrielEvent(line) {
         try {
-            var event = JSON.parse(text);
-            if (event.OverviewOpenedOrClosed) {
-                root.overviewOpen = event.OverviewOpenedOrClosed.is_open === true;
-                if (!root.overviewOpen)
-                    root.overviewWindowId = "";
-            } else if (event.WorkspaceActivated) {
-                var activatedId = Number(event.WorkspaceActivated.id);
-                var activatedOutput = root.workspaceOutputForId(activatedId);
-                if (!isNaN(activatedId) && activatedOutput !== "") {
-                    var activeIds = Object.assign({}, root.activeWorkspaceIdByOutput || {});
-                    activeIds[activatedOutput] = activatedId;
-                    root.activeWorkspaceIdByOutput = activeIds;
-                    if (event.WorkspaceActivated.focused === true) {
-                        root.activeWorkspaceId = activatedId;
-                        root.focusedOutputName = activatedOutput;
-                    }
-                }
-            } else if (event.WindowFocusChanged && event.WindowFocusChanged.id !== null && event.WindowFocusChanged.id !== undefined) {
-                root.applyFocusedWindow(event.WindowFocusChanged.id, root.overviewOpen);
-            } else if (root.overviewOpen && event.WindowOpenedOrChanged && event.WindowOpenedOrChanged.window) {
-                var changedWindow = event.WindowOpenedOrChanged.window;
-                if (changedWindow.is_focused || changedWindow.workspace_id === null)
-                    root.selectOverviewWindow(changedWindow.id);
+            var event = JSON.parse(line);
+            if (["windows", "workspaces", "outputs", "overview"].indexOf(event.event) !== -1) {
+                root.umbrielState[event.event] = event.data;
+                CompositorService.connected = true;
+                if (event.event === "overview")
+                    root.spreadOpen = event.data?.open === true && event.data.mode === "spread";
+                if (event.event === "outputs")
+                    CompositorService.outputsChanged();
             }
-            return;
-        } catch (error) {}
-
-        if (text.indexOf("Overview toggled: ") === 0) {
-            root.overviewOpen = text.slice(18).trim() === "true";
-            if (!root.overviewOpen)
-                root.overviewWindowId = "";
-        } else if (root.overviewOpen && text.indexOf("Window focus changed: ") === 0) {
-            var focusedId = text.slice(22).trim();
-            var focusedMatch = focusedId.match(/^Some\((\d+)\)$/);
-            if (focusedMatch)
-                root.selectOverviewWindow(focusedMatch[1]);
-            else if (/^\d+$/.test(focusedId))
-                root.selectOverviewWindow(focusedId);
-        } else if (root.overviewOpen && text.indexOf("Window opened or changed: Window {") === 0) {
-            var movedWindowMatch = text.match(/^Window opened or changed: Window \{ id: (\d+),.*workspace_id: None,/);
-            if (movedWindowMatch)
-                root.selectOverviewWindow(movedWindowMatch[1]);
+        } catch (error) {
+            console.warn("[Workspaces] Invalid Umbriel event:", error);
         }
     }
     function isQuickshellWindow(windowData) {
@@ -266,227 +396,23 @@ QtObject {
             }
         });
     }
-    function parseNiriData(text) {
-        try {
-            var data = JSON.parse(text);
-            var wsList = data.workspaces || [];
-            var winList = data.windows || [];
-            var overviewOpen = data.overview && data.overview.is_open === true;
-            root.overviewOpen = overviewOpen;
-            if (!overviewOpen)
-                root.overviewWindowId = "";
-            var focusedWindow = null;
-            var newActiveWindowId = "";
-            var newActiveWorkspaceId = -1;
-            var newFocusedOutputName = "";
-            for (var i = 0; i < winList.length; i++) {
-                if (winList[i].is_focused) {
-                    focusedWindow = winList[i];
-                    newActiveWindowId = String(winList[i].id);
-                    break;
-                }
-            }
-            for (var j = 0; j < wsList.length; j++) {
-                if (wsList[j].is_focused) {
-                    newActiveWorkspaceId = wsList[j].id;
-                    newFocusedOutputName = String(wsList[j].output || "");
-                    if ((overviewOpen || newActiveWindowId === "") && wsList[j].active_window_id !== null && wsList[j].active_window_id !== undefined)
-                        newActiveWindowId = String(wsList[j].active_window_id);
-                }
-            }
-            var outputSet = {};
-            var newOutputNames = [];
-            var newActiveWorkspaceIdByOutput = {};
-            for (var outputIndex = 0; outputIndex < wsList.length; outputIndex++) {
-                var outputName = String(wsList[outputIndex].output || "");
-                if (outputName !== "" && !outputSet[outputName]) {
-                    outputSet[outputName] = true;
-                    newOutputNames.push(outputName);
-                }
-                if (outputName !== "" && wsList[outputIndex].is_active)
-                    newActiveWorkspaceIdByOutput[outputName] = wsList[outputIndex].id;
-            }
-            newOutputNames.sort();
-            var floatingData = data.floating || {};
-            var floating = false;
-            if (newActiveWorkspaceId !== -1 && floatingData[String(newActiveWorkspaceId)])
-                floating = true;
-            var newFloatingByOutput = {};
-            for (var floatingIndex = 0; floatingIndex < wsList.length; floatingIndex++) {
-                var floatingWorkspace = wsList[floatingIndex];
-                var floatingOutput = String(floatingWorkspace.output || "");
-                if (floatingWorkspace.is_active && floatingOutput !== "")
-                    newFloatingByOutput[floatingOutput] = floatingData[String(floatingWorkspace.id)] === true;
-            }
-
-            var previousWorkspaceIdByWindow = root.workspaceIdByWindow || {};
-            var previousWindowById = {};
-            var previousWorkspaces = root.workspaces || [];
-            for (var previousWorkspaceIndex = 0; previousWorkspaceIndex < previousWorkspaces.length; previousWorkspaceIndex++) {
-                var previousWindows = previousWorkspaces[previousWorkspaceIndex].windows || [];
-                for (var cachedWindowIndex = 0; cachedWindowIndex < previousWindows.length; cachedWindowIndex++) {
-                    var cachedWindow = previousWindows[cachedWindowIndex];
-                    previousWindowById[String(cachedWindow.id || "")] = cachedWindow;
-                }
-            }
-            var previousActiveWindows = root.activeWindowsByOutput || {};
-            for (var previousOutput in previousActiveWindows) {
-                var outputWindows = previousActiveWindows[previousOutput] || [];
-                for (var outputWindowIndex = 0; outputWindowIndex < outputWindows.length; ++outputWindowIndex) {
-                    var latestWindow = outputWindows[outputWindowIndex];
-                    previousWindowById[String(latestWindow.id || "")] = latestWindow;
-                }
-            }
-            var newWorkspaceIdByWindow = {};
-            var windowsByWorkspace = {};
-            for (var k = 0; k < winList.length; k++) {
-                var win = winList[k];
-                var windowId = String(win.id || "");
-                var wsId = win.workspace_id;
-                if ((wsId === null || wsId === undefined) && windowId !== "" && previousWorkspaceIdByWindow[windowId] !== undefined)
-                    wsId = previousWorkspaceIdByWindow[windowId];
-                if (wsId === null || wsId === undefined)
-                    continue;
-
-                var resolvedWindow = win;
-                var previousWindow = previousWindowById[windowId];
-                var currentLayout = win.layout || {};
-                var previousLayout = previousWindow && previousWindow.layout ? previousWindow.layout : {};
-                var preserveScrollingPosition = !root.layoutPositionIsValid(currentLayout.pos_in_scrolling_layout) && root.layoutPositionIsValid(previousLayout.pos_in_scrolling_layout);
-                var preserveFloatingPosition = !root.layoutPositionIsValid(currentLayout.tile_pos_in_workspace_view) && root.layoutPositionIsValid(previousLayout.tile_pos_in_workspace_view);
-                if (win.workspace_id !== wsId || preserveScrollingPosition || preserveFloatingPosition) {
-                    resolvedWindow = Object.assign({}, win);
-                    resolvedWindow.workspace_id = wsId;
-                    if (preserveScrollingPosition || preserveFloatingPosition) {
-                        resolvedWindow.layout = Object.assign({}, currentLayout);
-                        if (preserveScrollingPosition)
-                            resolvedWindow.layout.pos_in_scrolling_layout = previousLayout.pos_in_scrolling_layout;
-                        if (preserveFloatingPosition)
-                            resolvedWindow.layout.tile_pos_in_workspace_view = previousLayout.tile_pos_in_workspace_view;
-                    }
-                }
-                if (windowId !== "")
-                    newWorkspaceIdByWindow[windowId] = wsId;
-                if (!windowsByWorkspace[wsId])
-                    windowsByWorkspace[wsId] = [];
-
-                windowsByWorkspace[wsId].push(resolvedWindow);
-            }
-            root.workspaceIdByWindow = newWorkspaceIdByWindow;
-            var overviewWindowWorkspaceId = overviewOpen && root.overviewWindowId !== "" ? newWorkspaceIdByWindow[root.overviewWindowId] : undefined;
-            if (overviewWindowWorkspaceId !== undefined && String(overviewWindowWorkspaceId) === String(newActiveWorkspaceId))
-                newActiveWindowId = root.overviewWindowId;
-            for (var wsIdKey in windowsByWorkspace) {
-                var workspaceIsFloating = floatingData[String(wsIdKey)] === true;
-                windowsByWorkspace[wsIdKey].sort(function (a, b) {
-                    return root.compareWindowsByLayout(a, b, workspaceIsFloating);
-                });
-            }
-            var processed = [];
-            for (var m = 0; m < wsList.length; m++) {
-                var ws = wsList[m];
-                var wsWins = windowsByWorkspace[ws.id] || [];
-                processed.push({
-                    "id": ws.id,
-                    "idx": ws.idx,
-                    "active_window_id": ws.active_window_id === undefined ? null : ws.active_window_id,
-                    "is_active": ws.is_active,
-                    "is_focused": ws.is_focused,
-                    "name": String(ws.name || ""),
-                    "output": String(ws.output || ""),
-                    "windows": wsWins
-                });
-            }
-            processed.sort(function (a, b) {
-                if (a.output === b.output)
-                    return a.idx - b.idx;
-                return a.output < b.output ? -1 : 1;
-            });
-            var previousActiveWindowByOutput = root.activeWindowByOutput || {};
-            var newActiveWindowByOutput = {};
-            var newActiveWindowsByOutput = {};
-            for (var activeWorkspaceIndex = 0; activeWorkspaceIndex < processed.length; activeWorkspaceIndex++) {
-                var activeWorkspace = processed[activeWorkspaceIndex];
-                if (!activeWorkspace.is_active || activeWorkspace.output === "")
-                    continue;
-
-                newActiveWindowsByOutput[activeWorkspace.output] = activeWorkspace.windows;
-                var activeCandidate = null;
-                var activeCandidateId = activeWorkspace.active_window_id;
-                var focusedWindowWorkspaceId = focusedWindow ? newWorkspaceIdByWindow[String(focusedWindow.id || "")] : undefined;
-                if (overviewOpen && root.overviewWindowId !== "" && String(overviewWindowWorkspaceId) === String(activeWorkspace.id))
-                    activeCandidateId = root.overviewWindowId;
-                else if (!overviewOpen && focusedWindow && activeWorkspace.output === newFocusedOutputName && String(focusedWindowWorkspaceId) === String(activeWorkspace.id))
-                    activeCandidateId = focusedWindow.id;
-                else if ((activeCandidateId === null || activeCandidateId === undefined) && activeWorkspace.output === newFocusedOutputName && newActiveWindowId !== "")
-                    activeCandidateId = newActiveWindowId;
-                if (activeCandidateId !== null && activeCandidateId !== undefined && String(activeCandidateId) !== "") {
-                    for (var focusedWindowIndex = 0; focusedWindowIndex < activeWorkspace.windows.length; focusedWindowIndex++) {
-                        if (String(activeWorkspace.windows[focusedWindowIndex].id) === String(activeCandidateId)) {
-                            activeCandidate = activeWorkspace.windows[focusedWindowIndex];
-                            break;
-                        }
-                    }
-                }
-                if (!activeCandidate && previousActiveWindowByOutput[activeWorkspace.output]) {
-                    var previousWindowId = String(previousActiveWindowByOutput[activeWorkspace.output].id || "");
-                    for (var previousWindowIndex = 0; previousWindowIndex < activeWorkspace.windows.length; previousWindowIndex++) {
-                        if (String(activeWorkspace.windows[previousWindowIndex].id) === previousWindowId) {
-                            activeCandidate = activeWorkspace.windows[previousWindowIndex];
-                            break;
-                        }
-                    }
-                }
-                if (!activeCandidate && activeWorkspace.windows.length > 0)
-                    activeCandidate = activeWorkspace.windows[0];
-                newActiveWindowByOutput[activeWorkspace.output] = root.windowSummary(activeCandidate);
-            }
-            var needsRebuild = root.workspaces.length !== processed.length;
-            if (!needsRebuild) {
-                for (var n = 0; n < processed.length && !needsRebuild; n++) {
-                    if (root.workspaces[n].id !== processed[n].id || root.workspaces[n].idx !== processed[n].idx || root.workspaces[n].output !== processed[n].output || root.workspaces[n].name !== processed[n].name || root.workspaces[n].windows.length !== processed[n].windows.length) {
-                        needsRebuild = true;
-                        break;
-                    }
-                    for (var p = 0; p < processed[n].windows.length; p++) {
-                        if (root.workspaces[n].windows[p].id !== processed[n].windows[p].id || root.windowMetadataChanged(root.workspaces[n].windows[p], processed[n].windows[p])) {
-                            needsRebuild = true;
-                            break;
-                        }
-                    }
-                }
-            }
-            root.activeWindowId = newActiveWindowId;
-            root.activeWorkspaceId = newActiveWorkspaceId;
-            if (JSON.stringify(root.activeWorkspaceIdByOutput) !== JSON.stringify(newActiveWorkspaceIdByOutput))
-                root.activeWorkspaceIdByOutput = newActiveWorkspaceIdByOutput;
-            if (JSON.stringify(root.activeWindowByOutput) !== JSON.stringify(newActiveWindowByOutput))
-                root.activeWindowByOutput = newActiveWindowByOutput;
-            if (JSON.stringify(root.activeWindowsByOutput) !== JSON.stringify(newActiveWindowsByOutput))
-                root.activeWindowsByOutput = newActiveWindowsByOutput;
-            root.focusedOutputName = newFocusedOutputName;
-            if (root.isWorkspaceFloating !== floating)
-                root.isWorkspaceFloating = floating;
-            root.outputNames = newOutputNames;
-            if (JSON.stringify(root.floatingByOutput) !== JSON.stringify(newFloatingByOutput))
-                root.floatingByOutput = newFloatingByOutput;
-
-            if (needsRebuild)
-                root.workspaces = processed;
-        } catch (error) {
-            console.error("Failed to parse workspaces data:", error);
-        }
-    }
     function queueWindowMove(request) {
         root.windowMoveQueue = root.windowMoveQueue.concat([request]);
         root.startNextWindowMove();
     }
     function refresh() {
-        if (queryData.running) {
-            refreshPending = true;
-            return;
+        if (root.umbrielState.workspaces && root.umbrielState.windows && root.umbrielState.outputs)
+            root.applyWorkspaceSnapshot(CompositorData.normalizeUmbriel(root.umbrielState));
+    }
+    function restoreMinimizedShellWindow(kind) {
+        for (const workspace of root.workspaces) {
+            const match = workspace.windows.find(win => win.is_minimized && root.shellWindowKind(win) === kind && (root.isQuickshellWindow(win) || win.app_id === "sownteeshell-" + kind));
+            if (match) {
+                CompositorService.focusWindow(match.id);
+                return true;
+            }
         }
-        queryData.running = true;
+        return false;
     }
     function selectOverviewWindow(windowId) {
         root.applyFocusedWindow(windowId, true);
@@ -516,7 +442,12 @@ QtObject {
         return "";
     }
     function shellWindowKind(windowData) {
-        if (String(windowData && windowData.app_id || "").trim().toLowerCase() === "sownteeshell-connect")
+        var appId = String(windowData && windowData.app_id || "").trim().toLowerCase();
+        if (appId === "sownteeshell-settings")
+            return "settings";
+        if (appId === "sownteeshell-calendar")
+            return "calendar";
+        if (appId === "sownteeshell-connect")
             return "connect";
         var title = String(windowData && windowData.title || "").trim().toLowerCase();
         if (title === "sownteeshell settings")
@@ -533,7 +464,7 @@ QtObject {
             return;
         var request = root.windowMoveQueue[0];
         root.windowMoveQueue = root.windowMoveQueue.slice(1);
-        root.windowMoveProcess.command = ["python3", Config.sownteeshellDir + "/backend/python/workspace/move_window.py", JSON.stringify(request)];
+        root.windowMoveProcess.command = CompositorService.moveWindowCommand(request);
         root.windowMoveProcess.running = true;
     }
     function windowLayoutCoordinate(window, field, index) {
@@ -545,7 +476,7 @@ QtObject {
         return isNaN(value) ? 999999 : value;
     }
     function windowMetadataChanged(previous, current) {
-        return String(previous.app_id || "") !== String(current.app_id || "") || String(previous.title || "") !== String(current.title || "") || previous.workspace_id !== current.workspace_id || previous.is_floating !== current.is_floating;
+        return String(previous.app_id || "") !== String(current.app_id || "") || String(previous.title || "") !== String(current.title || "") || previous.workspace_id !== current.workspace_id || previous.is_floating !== current.is_floating || previous.is_minimized !== current.is_minimized || previous.is_pinned !== current.is_pinned || previous.is_visible !== current.is_visible;
     }
     function windowSummary(window) {
         if (!window)
@@ -559,7 +490,7 @@ QtObject {
     function workspaceOutputForId(workspaceId) {
         var source = root.workspaces || [];
         for (var index = 0; index < source.length; index++) {
-            if (Number(source[index].id) === Number(workspaceId))
+            if (String(source[index].id) === String(workspaceId))
                 return String(source[index].output || "");
         }
         return "";

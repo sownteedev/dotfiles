@@ -166,6 +166,7 @@ PanelWindow {
         SysStats.rightPanelActive = active;
     }
 
+    WlrLayershell.layer: StateManager.controlNeedsOverlay(screen) ? WlrLayer.Overlay : WlrLayer.Top
     WlrLayershell.namespace: "sownteeshell-control-right"
     anchors.bottom: true
     anchors.left: true

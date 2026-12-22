@@ -117,12 +117,12 @@ Item {
             "shellComponentShadowOffsetY": componentShadowOffsetYField.text === "" ? Config.shellComponentShadowOffsetY : Number(componentShadowOffsetYField.text),
             "shellComponentShadowOpacity": componentShadowOpacityField.text === "" ? Config.shellComponentShadowOpacity : Number(componentShadowOpacityField.text),
             "shellComponentShadowSpread": componentShadowSpreadField.text === "" ? Config.shellComponentShadowSpread : Number(componentShadowSpreadField.text),
-            "shellShadowBlur": Number(shadowBlurField.text),
+            "shellShadowBlur": shadowBlurField.text.trim() === "" ? Config.shellShadowBlur : Number(shadowBlurField.text),
             "shellShadowEnabled": shadowEnabledToggle.checked,
-            "shellShadowOffsetX": Number(shadowOffsetXField.text),
-            "shellShadowOffsetY": Number(shadowOffsetYField.text),
-            "shellShadowOpacity": Number(shadowOpacityField.text),
-            "shellShadowSpread": Number(shadowSpreadField.text),
+            "shellShadowOffsetX": shadowOffsetXField.text.trim() === "" ? Config.shellShadowOffsetX : Number(shadowOffsetXField.text),
+            "shellShadowOffsetY": shadowOffsetYField.text.trim() === "" ? Config.shellShadowOffsetY : Number(shadowOffsetYField.text),
+            "shellShadowOpacity": shadowOpacityField.text.trim() === "" ? Config.shellShadowOpacity : Number(shadowOpacityField.text),
+            "shellShadowSpread": shadowSpreadField.text.trim() === "" ? Config.shellShadowSpread : Number(shadowSpreadField.text),
             "clock24h": clockToggle.checked,
             "defaultAudioPlayer": defaultAudioPlayerValue,
             "defaultBrowser": defaultBrowserValue,
@@ -354,39 +354,23 @@ Item {
 
         target: SettingsHubService
     }
-    ScrollView {
-        id: scroll
+    SettingsPageContent {
+        id: pageContent
 
         anchors.fill: parent
-        contentHeight: content.implicitHeight
-        contentWidth: availableWidth
+        scrollBarColor: Config.md3.secondary
 
-        ScrollBar.horizontal: SlimScrollBar {
-            accentColor: Config.md3.secondary
-        }
-        ScrollBar.vertical: SlimScrollBar {
-            accentColor: Config.md3.secondary
-        }
+        onMovementStarted: root.selectorPopupOpen = false
 
-        GridLayout {
-            id: content
+        SettingsExpressiveGroup {
+            accentColor: Config.md3.primary
+            iconName: "avatar-default-symbolic"
+            title: qsTr("Profile")
 
-            columnSpacing: 12
-            columns: 1
-            rowSpacing: Md3.spacing.lg
-            uniformCellWidths: true
-            width: scroll.availableWidth
-            x: (scroll.availableWidth - width) / 2
-
-            SettingsSectionCard {
-                Layout.fillWidth: true
-                accentColor: Config.md3.primary
-                headerOutside: true
-                title: qsTr("Profile")
-
+            SettingsExpressiveTile {
                 RowLayout {
                     Layout.fillWidth: true
-                    spacing: Md3.spacing.md
+                    spacing: 16
 
                     ProfileAvatar {
                         Layout.preferredHeight: 56
@@ -395,18 +379,20 @@ Item {
                     }
                     SettingsLabelBlock {
                         Layout.fillWidth: true
+                        emphasized: true
                         headline: qsTr("Profile image")
                         supportingText: ProfileImageService.errorMessage || ProfileImageService.statusMessage || (root.profileImageField.text === "" ? qsTr("Used on the login screen and authentication prompts") : root.profileImageField.text.split("/").pop())
                         supportingTextColor: ProfileImageService.errorMessage !== "" ? Config.md3.error : Config.md3.on_surface_variant
                     }
                     SettingsActionButton {
                         iconName: "document-open-symbolic"
-                        iconOnly: true
-                        text: qsTr("Choose image")
+                        text: qsTr("Choose")
+                        tonal: true
 
                         onClicked: SettingsHubService.filePickerDialog.open(root.profileImageField, "file://" + Config.expandHomePath("~"), false, [qsTr("Images | *.png *.jpg *.jpeg *.webp *.avif")])
                     }
                     SettingsActionButton {
+                        destructive: true
                         enabled: root.profileImageField.text !== ""
                         iconName: "user-trash-symbolic"
                         iconOnly: true
@@ -416,246 +402,232 @@ Item {
                     }
                 }
             }
-            SettingsSectionCard {
-                Layout.fillWidth: true
+        }
+        SettingsExpressiveGroup {
+            accentColor: Config.md3.secondary
+            iconName: "applications-system-symbolic"
+            note: qsTr("Changes save immediately and only affect SownteeShell")
+            title: qsTr("Default applications")
+
+            SettingsSelectRow {
                 accentColor: Config.md3.secondary
-                contentSpacing: 0
-                headerOutside: true
-                iconName: "applications-system-symbolic"
-                note: qsTr("Changes save immediately and only affect SownteeShell")
-                title: qsTr("Default applications")
+                controlWidth: 250
+                label: qsTr("Interactive terminal")
+                note: qsTr("Used for package updates and SteamCMD login")
+                valueText: root.optionLabel(DefaultAppsService.terminalOptions, root.defaultTerminalValue)
 
-                SettingsSelectRow {
-                    controlWidth: 260
-                    label: qsTr("Interactive terminal")
-                    note: qsTr("Used for package updates and SteamCMD login")
-                    showDivider: true
-                    valueText: root.optionLabel(DefaultAppsService.terminalOptions, root.defaultTerminalValue)
-
-                    onClicked: sourceItem => root.openSelector(sourceItem, "defaultTerminal", DefaultAppsService.terminalOptions)
-                }
-                SettingsSelectRow {
-                    controlWidth: 260
-                    label: qsTr("Text editor")
-                    note: qsTr("Used for text and code files from Launcher")
-                    valueText: root.optionLabel(DefaultAppsService.editorOptions, root.defaultEditorValue)
-
-                    onClicked: sourceItem => root.openSelector(sourceItem, "defaultEditor", DefaultAppsService.editorOptions)
-                }
-                SettingsSelectRow {
-                    controlWidth: 260
-                    label: qsTr("Browser")
-                    note: qsTr("Used for web links, QR links and provider setup pages")
-                    showDivider: true
-                    valueText: root.optionLabel(DefaultAppsService.browserOptions, root.defaultBrowserValue)
-
-                    onClicked: sourceItem => root.openSelector(sourceItem, "defaultBrowser", DefaultAppsService.browserOptions)
-                }
-                SettingsSelectRow {
-                    controlWidth: 260
-                    label: qsTr("File manager")
-                    note: qsTr("Used when opening folders from Launcher and Capture")
-                    showDivider: true
-                    valueText: root.optionLabel(DefaultAppsService.fileManagerOptions, root.defaultFileManagerValue)
-
-                    onClicked: sourceItem => root.openSelector(sourceItem, "defaultFileManager", DefaultAppsService.fileManagerOptions)
-                }
-                SettingsSelectRow {
-                    controlWidth: 260
-                    label: qsTr("Image viewer")
-                    note: qsTr("Used for image files opened from Launcher and Capture")
-                    showDivider: true
-                    valueText: root.optionLabel(DefaultAppsService.imageViewerOptions, root.defaultImageViewerValue)
-
-                    onClicked: sourceItem => root.openSelector(sourceItem, "defaultImageViewer", DefaultAppsService.imageViewerOptions)
-                }
-                SettingsSelectRow {
-                    controlWidth: 260
-                    label: qsTr("Video player")
-                    note: qsTr("Used for videos and screen recordings")
-                    showDivider: true
-                    valueText: root.optionLabel(DefaultAppsService.videoPlayerOptions, root.defaultVideoPlayerValue)
-
-                    onClicked: sourceItem => root.openSelector(sourceItem, "defaultVideoPlayer", DefaultAppsService.videoPlayerOptions)
-                }
-                SettingsSelectRow {
-                    controlWidth: 260
-                    label: qsTr("Audio player")
-                    note: qsTr("Used for audio files opened from Launcher")
-                    showDivider: true
-                    valueText: root.optionLabel(DefaultAppsService.audioPlayerOptions, root.defaultAudioPlayerValue)
-
-                    onClicked: sourceItem => root.openSelector(sourceItem, "defaultAudioPlayer", DefaultAppsService.audioPlayerOptions)
-                }
-                SettingsSelectRow {
-                    controlWidth: 260
-                    label: qsTr("PDF / document viewer")
-                    note: qsTr("Used for PDF, EPUB and DJVU files")
-                    valueText: root.optionLabel(DefaultAppsService.documentViewerOptions, root.defaultDocumentViewerValue)
-
-                    onClicked: sourceItem => root.openSelector(sourceItem, "defaultDocumentViewer", DefaultAppsService.documentViewerOptions)
-                }
+                onClicked: sourceItem => root.openSelector(sourceItem, "defaultTerminal", DefaultAppsService.terminalOptions)
             }
-            SettingsSectionCard {
-                Layout.fillWidth: true
-                accentColor: Config.md3.primary
-                contentSpacing: 0
-                headerOutside: true
-                title: qsTr("Fonts")
+            SettingsSelectRow {
+                accentColor: Config.md3.secondary
+                controlWidth: 250
+                label: qsTr("Text editor")
+                note: qsTr("Used for text and code files from Launcher")
+                valueText: root.optionLabel(DefaultAppsService.editorOptions, root.defaultEditorValue)
 
-                SettingsControlRow {
+                onClicked: sourceItem => root.openSelector(sourceItem, "defaultEditor", DefaultAppsService.editorOptions)
+            }
+            SettingsSelectRow {
+                accentColor: Config.md3.secondary
+                controlWidth: 250
+                label: qsTr("Browser")
+                note: qsTr("Used for web links, QR links and provider setup pages")
+                valueText: root.optionLabel(DefaultAppsService.browserOptions, root.defaultBrowserValue)
+
+                onClicked: sourceItem => root.openSelector(sourceItem, "defaultBrowser", DefaultAppsService.browserOptions)
+            }
+            SettingsSelectRow {
+                accentColor: Config.md3.secondary
+                controlWidth: 250
+                label: qsTr("File manager")
+                note: qsTr("Used when opening folders from Launcher and Capture")
+                valueText: root.optionLabel(DefaultAppsService.fileManagerOptions, root.defaultFileManagerValue)
+
+                onClicked: sourceItem => root.openSelector(sourceItem, "defaultFileManager", DefaultAppsService.fileManagerOptions)
+            }
+            SettingsSelectRow {
+                accentColor: Config.md3.secondary
+                controlWidth: 250
+                label: qsTr("Image viewer")
+                note: qsTr("Used for image files opened from Launcher and Capture")
+                valueText: root.optionLabel(DefaultAppsService.imageViewerOptions, root.defaultImageViewerValue)
+
+                onClicked: sourceItem => root.openSelector(sourceItem, "defaultImageViewer", DefaultAppsService.imageViewerOptions)
+            }
+            SettingsSelectRow {
+                accentColor: Config.md3.secondary
+                controlWidth: 250
+                label: qsTr("Video player")
+                note: qsTr("Used for videos and screen recordings")
+                valueText: root.optionLabel(DefaultAppsService.videoPlayerOptions, root.defaultVideoPlayerValue)
+
+                onClicked: sourceItem => root.openSelector(sourceItem, "defaultVideoPlayer", DefaultAppsService.videoPlayerOptions)
+            }
+            SettingsSelectRow {
+                accentColor: Config.md3.secondary
+                controlWidth: 250
+                label: qsTr("Audio player")
+                note: qsTr("Used for audio files opened from Launcher")
+                valueText: root.optionLabel(DefaultAppsService.audioPlayerOptions, root.defaultAudioPlayerValue)
+
+                onClicked: sourceItem => root.openSelector(sourceItem, "defaultAudioPlayer", DefaultAppsService.audioPlayerOptions)
+            }
+            SettingsSelectRow {
+                accentColor: Config.md3.secondary
+                controlWidth: 250
+                label: qsTr("PDF / document viewer")
+                note: qsTr("Used for PDF, EPUB and DJVU files")
+                valueText: root.optionLabel(DefaultAppsService.documentViewerOptions, root.defaultDocumentViewerValue)
+
+                onClicked: sourceItem => root.openSelector(sourceItem, "defaultDocumentViewer", DefaultAppsService.documentViewerOptions)
+            }
+        }
+        SettingsExpressiveGroup {
+            accentColor: Config.md3.primary
+            iconName: "preferences-desktop-font-symbolic"
+            title: qsTr("Fonts")
+
+            SettingsControlRow {
+                label: qsTr("Shell font")
+                note: qsTr("Used throughout SownteeShell")
+
+                SettingsFontPicker {
+                    id: fontField
+
+                    Layout.fillWidth: true
+                    fieldHeight: 42
                     label: qsTr("Shell font")
-                    note: qsTr("Used throughout SownteeShell")
-
-                    SettingsFontPicker {
-                        id: fontField
-
-                        Layout.fillWidth: true
-                        fieldHeight: 44
-                        label: qsTr("Shell font")
-                        placeholder: Config.fontName
-                        showLabel: false
-                    }
+                    placeholder: Config.fontName
+                    showLabel: false
                 }
-                SettingsControlRow {
+            }
+            SettingsControlRow {
+                label: qsTr("Application font")
+                note: qsTr("Synchronized across GTK and Qt applications")
+
+                SettingsFontPicker {
+                    id: gtkFontFamilyField
+
+                    Layout.fillWidth: true
+                    fieldHeight: 42
                     label: qsTr("Application font")
-                    note: qsTr("Synchronized across GTK and Qt applications")
-
-                    SettingsFontPicker {
-                        id: gtkFontFamilyField
-
-                        Layout.fillWidth: true
-                        fieldHeight: 44
-                        label: qsTr("Application font")
-                        placeholder: qsTr("Select an installed font")
-                        showLabel: false
-                    }
+                    placeholder: qsTr("Select an installed font")
+                    showLabel: false
                 }
-                SettingsControlRow {
+            }
+            SettingsControlRow {
+                label: qsTr("Application font size")
+                note: qsTr("Size in points (6–32)")
+
+                SettingsTextField {
+                    id: gtkFontSizeField
+
+                    Layout.fillWidth: true
+                    fieldHeight: 42
                     label: qsTr("Application font size")
-                    note: qsTr("Size in points")
-                    showDivider: false
+                    placeholder: "10.5"
+                    showLabel: false
 
-                    SettingsTextField {
-                        id: gtkFontSizeField
-
-                        Layout.fillWidth: true
-                        fieldHeight: 44
-                        label: qsTr("Application font size")
-                        placeholder: "10.5"
-                        showLabel: false
-
-                        inputItem.validator: DoubleValidator {
-                            bottom: 6
-                            decimals: 1
-                            notation: DoubleValidator.StandardNotation
-                            top: 32
-                        }
+                    inputItem.validator: DoubleValidator {
+                        bottom: 6
+                        decimals: 1
+                        notation: DoubleValidator.StandardNotation
+                        top: 32
                     }
                 }
             }
-            SettingsSectionCard {
-                Layout.fillWidth: true
-                accentColor: Config.md3.primary
-                contentSpacing: 0
-                headerOutside: true
-                title: qsTr("Appearance")
+        }
+        SettingsExpressiveGroup {
+            accentColor: Config.md3.primary
+            iconName: "preferences-desktop-theme-symbolic"
+            title: qsTr("Appearance")
 
-                SettingsSelectRow {
-                    controlWidth: 260
-                    label: qsTr("Application theme (GTK)")
-                    note: qsTr("Qt applications use Kvantum with the Matugen palette")
-                    showDivider: true
-                    valueText: root.gtkThemeValue
+            SettingsSelectRow {
+                controlWidth: 250
+                label: qsTr("Application theme (GTK)")
+                note: qsTr("Qt applications use Kvantum with the Matugen palette")
+                valueText: root.gtkThemeValue
 
-                    onClicked: sourceItem => root.openSelector(sourceItem, "gtk", SettingsHubService.gtkSettings.gtkThemes)
-                }
-                SettingsSelectRow {
-                    controlWidth: 260
-                    label: qsTr("Icon theme")
-                    note: qsTr("GTK, Qt and SownteeShell; reload the shell to update its icons")
-                    showDivider: true
-                    valueText: root.iconThemeValue
-
-                    onClicked: sourceItem => root.openSelector(sourceItem, "icons", SettingsHubService.gtkSettings.iconThemes)
-                }
-                SettingsSelectRow {
-                    id: cursorThemeField
-
-                    controlWidth: 260
-                    label: qsTr("Cursor theme")
-                    showDivider: true
-                    valueText: root.cursorThemeValue
-
-                    onClicked: sourceItem => root.openSelector(sourceItem, "cursor", SettingsHubService.gtkSettings.cursorThemes)
-                }
-                SettingsSelectRow {
-                    id: cursorSizeField
-
-                    controlWidth: 260
-                    label: qsTr("Cursor size")
-                    valueText: qsTr("%1 px").arg(root.cursorSizeValue)
-
-                    onClicked: sourceItem => root.openSelector(sourceItem, "cursorSize", root.cursorSizeOptions)
-                }
+                onClicked: sourceItem => root.openSelector(sourceItem, "gtk", SettingsHubService.gtkSettings.gtkThemes)
             }
-            SettingsSectionCard {
-                Layout.fillWidth: true
-                accentColor: Config.md3.primary
-                contentSpacing: 0
-                headerOutside: true
-                title: qsTr("Qt integration")
+            SettingsSelectRow {
+                controlWidth: 250
+                label: qsTr("Icon theme")
+                note: qsTr("GTK, Qt and SownteeShell; reload the shell to update its icons")
+                valueText: root.iconThemeValue
 
-                SettingsSelectRow {
-                    id: qtStyleField
-
-                    controlWidth: 260
-                    label: qsTr("Widget style")
-                    showDivider: true
-                    valueText: root.qtStyleValue
-
-                    onClicked: sourceItem => root.openSelector(sourceItem, "qtStyle", SettingsHubService.gtkSettings.qtStyles)
-                }
-                SettingsSelectRow {
-                    id: qtColorSchemeField
-
-                    controlWidth: 260
-                    label: qsTr("Color scheme")
-                    showDivider: true
-                    valueText: root.qtColorSchemeLabel()
-
-                    onClicked: sourceItem => root.openSelector(sourceItem, "qtColorScheme", SettingsHubService.gtkSettings.qtColorSchemes)
-                }
-                SettingsSelectRow {
-                    controlWidth: 260
-                    label: qsTr("Standard dialogs")
-                    note: qsTr("File chooser and message dialogs for Qt applications")
-                    valueText: root.qtDialogsLabel()
-
-                    onClicked: sourceItem => root.openSelector(sourceItem, "qtDialogs", root.qtDialogOptions)
-                }
+                onClicked: sourceItem => root.openSelector(sourceItem, "icons", SettingsHubService.gtkSettings.iconThemes)
             }
-            SettingsSectionCard {
-                Layout.columnSpan: content.columns
-                Layout.fillWidth: true
-                accentColor: Config.md3.secondary
-                headerOutside: true
-                iconName: "weather-fog-symbolic"
-                note: "Higher values make surfaces more opaque"
-                title: "Surface blur"
+            SettingsSelectRow {
+                id: cursorThemeField
 
+                controlWidth: 250
+                label: qsTr("Cursor theme")
+                valueText: root.cursorThemeValue
+
+                onClicked: sourceItem => root.openSelector(sourceItem, "cursor", SettingsHubService.gtkSettings.cursorThemes)
+            }
+            SettingsSelectRow {
+                id: cursorSizeField
+
+                controlWidth: 250
+                label: qsTr("Cursor size")
+                valueText: qsTr("%1 px").arg(root.cursorSizeValue)
+
+                onClicked: sourceItem => root.openSelector(sourceItem, "cursorSize", root.cursorSizeOptions)
+            }
+        }
+        SettingsExpressiveGroup {
+            accentColor: Config.md3.primary
+            iconName: "applications-graphics-symbolic"
+            title: qsTr("Qt integration")
+
+            SettingsSelectRow {
+                id: qtStyleField
+
+                controlWidth: 250
+                label: qsTr("Widget style")
+                valueText: root.qtStyleValue
+
+                onClicked: sourceItem => root.openSelector(sourceItem, "qtStyle", SettingsHubService.gtkSettings.qtStyles)
+            }
+            SettingsSelectRow {
+                id: qtColorSchemeField
+
+                controlWidth: 250
+                label: qsTr("Color scheme")
+                valueText: root.qtColorSchemeLabel()
+
+                onClicked: sourceItem => root.openSelector(sourceItem, "qtColorScheme", SettingsHubService.gtkSettings.qtColorSchemes)
+            }
+            SettingsSelectRow {
+                controlWidth: 250
+                label: qsTr("Standard dialogs")
+                note: qsTr("File chooser and message dialogs for Qt applications")
+                valueText: root.qtDialogsLabel()
+
+                onClicked: sourceItem => root.openSelector(sourceItem, "qtDialogs", root.qtDialogOptions)
+            }
+        }
+        SettingsExpressiveGroup {
+            accentColor: Config.md3.secondary
+            iconName: "weather-fog-symbolic"
+            note: qsTr("Higher values make surfaces more opaque")
+            title: qsTr("Surface blur")
+
+            SettingsExpressiveTile {
                 GridLayout {
                     Layout.fillWidth: true
-                    columnSpacing: 10
-                    columns: width >= 620 ? 2 : 1
-                    rowSpacing: 10
+                    columnSpacing: 12
+                    columns: width >= 580 ? 2 : 1
+                    rowSpacing: 12
                     uniformCellWidths: true
 
                     SettingsTextField {
                         id: panelOpacityLightField
 
                         Layout.fillWidth: true
-                        label: "Panels · Light mode"
+                        label: qsTr("Panels · Light mode")
                         placeholder: "0.88"
 
                         inputItem.validator: DoubleValidator {
@@ -669,7 +641,7 @@ Item {
                         id: panelOpacityDarkField
 
                         Layout.fillWidth: true
-                        label: "Panels · Dark mode"
+                        label: qsTr("Panels · Dark mode")
                         placeholder: "0.76"
 
                         inputItem.validator: DoubleValidator {
@@ -683,7 +655,7 @@ Item {
                         id: barOpacityLightField
 
                         Layout.fillWidth: true
-                        label: "Bar · Light mode"
+                        label: qsTr("Bar · Light mode")
                         placeholder: "0.86"
 
                         inputItem.validator: DoubleValidator {
@@ -697,7 +669,7 @@ Item {
                         id: barOpacityDarkField
 
                         Layout.fillWidth: true
-                        label: "Bar · Dark mode"
+                        label: qsTr("Bar · Dark mode")
                         placeholder: "0.24"
 
                         inputItem.validator: DoubleValidator {
@@ -708,111 +680,78 @@ Item {
                         }
                     }
                 }
+            }
+            SettingsExpressiveTile {
+                contentMarginHorizontal: Md3.settings.tileInset
+
                 GridLayout {
                     Layout.fillWidth: true
                     columnSpacing: 10
-                    columns: width >= 620 ? 2 : 1
+                    columns: width >= 580 ? 2 : 1
                     rowSpacing: 4
                     uniformCellWidths: true
 
                     SettingsToggleTile {
                         id: barBlurToggle
 
-                        label: "Bar"
-
-                        onToggled: value => {
-                            return checked = value;
-                        }
+                        label: qsTr("Bar")
                     }
                     SettingsToggleTile {
                         id: launcherBlurToggle
 
-                        label: "Launcher"
-
-                        onToggled: value => {
-                            return checked = value;
-                        }
+                        label: qsTr("Launcher")
                     }
                     SettingsToggleTile {
                         id: osdBlurToggle
 
-                        label: "OSD"
-
-                        onToggled: value => {
-                            return checked = value;
-                        }
+                        label: qsTr("OSD")
                     }
                     SettingsToggleTile {
                         id: notificationBlurToggle
 
-                        label: "Notifications"
-
-                        onToggled: value => {
-                            return checked = value;
-                        }
+                        label: qsTr("Notifications")
                     }
                     SettingsToggleTile {
                         id: settingsBlurToggle
 
-                        label: "Settings"
-
-                        onToggled: value => {
-                            return checked = value;
-                        }
+                        label: qsTr("Settings")
                     }
                     SettingsToggleTile {
                         id: controlLeftBlurToggle
 
-                        label: "Control Left"
-
-                        onToggled: value => {
-                            return checked = value;
-                        }
+                        label: qsTr("Control Left")
                     }
                     SettingsToggleTile {
                         id: controlRightBlurToggle
 
-                        label: "Control Right"
-
-                        onToggled: value => {
-                            return checked = value;
-                        }
+                        label: qsTr("Control Right")
                     }
                     SettingsToggleTile {
                         id: dockBlurToggle
 
-                        label: "Dock"
-
-                        onToggled: value => {
-                            return checked = value;
-                        }
+                        label: qsTr("Dock")
                     }
                 }
             }
-            SettingsSectionCard {
-                Layout.columnSpan: content.columns
-                Layout.fillWidth: true
-                accentColor: Config.md3.tertiary
-                headerOutside: true
-                iconName: "preferences-desktop-effects-symbolic"
-                note: "Shadow used by large panels, dialogs and popups"
-                title: "Panel shadows"
+        }
+        SettingsExpressiveGroup {
+            accentColor: Config.md3.tertiary
+            iconName: "preferences-desktop-effects-symbolic"
+            note: qsTr("Shadow used by large panels, dialogs and popups")
+            title: qsTr("Panel shadows")
 
-                SettingsToggleTile {
-                    id: shadowEnabledToggle
+            SettingsToggleTile {
+                id: shadowEnabledToggle
 
-                    label: "Enable panel shadows"
-                    note: "Uses the current Material You shadow color"
-
-                    onToggled: value => {
-                        return checked = value;
-                    }
-                }
+                label: qsTr("Enable panel shadows")
+                note: qsTr("Uses the current Material You shadow color")
+            }
+            SettingsExpressiveTile {
                 GridLayout {
                     Layout.fillWidth: true
-                    columnSpacing: 10
+                    columnSpacing: 12
                     columns: width >= 620 ? 3 : 2
-                    rowSpacing: 10
+                    rowSpacing: 12
                     uniformCellWidths: true
 
                     SettingsTextField {
@@ -820,8 +759,7 @@ Item {
 
                         Layout.fillWidth: true
                         editable: shadowEnabledToggle.checked
-                        label: "Blur (0–64)"
-                        opacity: editable ? 1 : 0.45
+                        label: qsTr("Blur (0–64)")
                         placeholder: "18"
 
                         inputItem.validator: DoubleValidator {
@@ -836,8 +774,7 @@ Item {
 
                         Layout.fillWidth: true
                         editable: shadowEnabledToggle.checked
-                        label: "Opacity (0–1)"
-                        opacity: editable ? 1 : 0.45
+                        label: qsTr("Opacity (0–1)")
                         placeholder: "0.28"
 
                         inputItem.validator: DoubleValidator {
@@ -852,8 +789,7 @@ Item {
 
                         Layout.fillWidth: true
                         editable: shadowEnabledToggle.checked
-                        label: "Spread (-32–32)"
-                        opacity: editable ? 1 : 0.45
+                        label: qsTr("Spread (-32–32)")
                         placeholder: "1"
 
                         inputItem.validator: DoubleValidator {
@@ -868,8 +804,7 @@ Item {
 
                         Layout.fillWidth: true
                         editable: shadowEnabledToggle.checked
-                        label: "Horizontal offset"
-                        opacity: editable ? 1 : 0.45
+                        label: qsTr("Horizontal offset")
                         placeholder: "0"
 
                         inputItem.validator: DoubleValidator {
@@ -884,8 +819,7 @@ Item {
 
                         Layout.fillWidth: true
                         editable: shadowEnabledToggle.checked
-                        label: "Vertical offset"
-                        opacity: editable ? 1 : 0.45
+                        label: qsTr("Vertical offset")
                         placeholder: "3"
 
                         inputItem.validator: DoubleValidator {
@@ -897,30 +831,25 @@ Item {
                     }
                 }
             }
-            SettingsSectionCard {
-                Layout.columnSpan: content.columns
-                Layout.fillWidth: true
-                accentColor: Config.md3.primary
-                headerOutside: true
-                iconName: "color-select-symbolic"
-                note: "Lighter shadow for buttons, tabs and compact controls"
-                title: "Component shadows"
+        }
+        SettingsExpressiveGroup {
+            accentColor: Config.md3.primary
+            iconName: "color-select-symbolic"
+            note: qsTr("Lighter shadow for buttons, tabs and compact controls")
+            title: qsTr("Component shadows")
 
-                SettingsToggleTile {
-                    id: componentShadowEnabledToggle
+            SettingsToggleTile {
+                id: componentShadowEnabledToggle
 
-                    label: "Enable component shadows"
-                    note: "Independent from panel shadow settings"
-
-                    onToggled: value => {
-                        return checked = value;
-                    }
-                }
+                label: qsTr("Enable component shadows")
+                note: qsTr("Independent from panel shadow settings")
+            }
+            SettingsExpressiveTile {
                 GridLayout {
                     Layout.fillWidth: true
-                    columnSpacing: 10
+                    columnSpacing: 12
                     columns: width >= 620 ? 3 : 2
-                    rowSpacing: 10
+                    rowSpacing: 12
                     uniformCellWidths: true
 
                     SettingsTextField {
@@ -928,8 +857,7 @@ Item {
 
                         Layout.fillWidth: true
                         editable: componentShadowEnabledToggle.checked
-                        label: "Blur (0–64)"
-                        opacity: editable ? 1 : 0.45
+                        label: qsTr("Blur (0–64)")
                         placeholder: "10"
 
                         inputItem.validator: DoubleValidator {
@@ -944,8 +872,7 @@ Item {
 
                         Layout.fillWidth: true
                         editable: componentShadowEnabledToggle.checked
-                        label: "Opacity (0–1)"
-                        opacity: editable ? 1 : 0.45
+                        label: qsTr("Opacity (0–1)")
                         placeholder: "0.18"
 
                         inputItem.validator: DoubleValidator {
@@ -960,8 +887,7 @@ Item {
 
                         Layout.fillWidth: true
                         editable: componentShadowEnabledToggle.checked
-                        label: "Spread (-32–32)"
-                        opacity: editable ? 1 : 0.45
+                        label: qsTr("Spread (-32–32)")
                         placeholder: "0"
 
                         inputItem.validator: DoubleValidator {
@@ -976,8 +902,7 @@ Item {
 
                         Layout.fillWidth: true
                         editable: componentShadowEnabledToggle.checked
-                        label: "Horizontal offset"
-                        opacity: editable ? 1 : 0.45
+                        label: qsTr("Horizontal offset")
                         placeholder: "0"
 
                         inputItem.validator: DoubleValidator {
@@ -992,8 +917,7 @@ Item {
 
                         Layout.fillWidth: true
                         editable: componentShadowEnabledToggle.checked
-                        label: "Vertical offset"
-                        opacity: editable ? 1 : 0.45
+                        label: qsTr("Vertical offset")
                         placeholder: "2"
 
                         inputItem.validator: DoubleValidator {
@@ -1005,26 +929,20 @@ Item {
                     }
                 }
             }
-            SettingsSectionCard {
-                Layout.columnSpan: content.columns
-                Layout.fillWidth: true
-                accentColor: Config.md3.primary
-                compact: true
-                headerOutside: true
-                iconName: "preferences-system-time-symbolic"
-                note: qsTr("Regional date, time and temperature presentation")
-                title: "Date & time"
+        }
+        SettingsExpressiveGroup {
+            accentColor: Config.md3.primary
+            iconName: "preferences-system-time-symbolic"
+            note: qsTr("Regional date, time and temperature presentation")
+            title: qsTr("Date & time")
 
-                SettingsToggleTile {
-                    id: clockToggle
+            SettingsToggleTile {
+                id: clockToggle
 
-                    label: "Use 24-hour time format"
-                    note: "Turn off to use 12-hour AM/PM format"
-
-                    onToggled: value => {
-                        return checked = value;
-                    }
-                }
+                label: qsTr("Use 24-hour time format")
+                note: qsTr("Turn off to use 12-hour AM/PM format")
+            }
+            SettingsExpressiveTile {
                 SettingsChoiceRow {
                     id: temperatureUnitChoice
 
@@ -1056,6 +974,7 @@ Item {
         popupY: root.selectorPopupY
         rightMargin: root.selectorPopupRightMargin
         shadowOpacity: 0.5
+        surfaceColor: Config.appPopupSurface
         z: 40
 
         onDismissed: root.selectorPopupOpen = false

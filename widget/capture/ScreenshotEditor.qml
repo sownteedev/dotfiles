@@ -2536,6 +2536,8 @@ FloatingWindow {
             command = command.concat(["-strip", "-quality", String(Math.max(1, Math.min(100, Number(Config.captureScreenshotQuality) || 90))), "-define", "webp:method=4", renderExportOutputPath]);
         else
             command = command.concat(["-define", "png:compression-level=3", renderExportOutputPath]);
+        if (renderExportOperation === "save" && CaptureService.temporaryScreenshot)
+            command = ["sh", "-c", "mkdir -p -- \"$1\" && shift && exec \"$@\"", "export-screenshot", CaptureService.screenshotDir].concat(command);
         renderExportProcess.command = command;
         renderExportProcess.running = true;
         return true;
@@ -2960,7 +2962,7 @@ FloatingWindow {
                 root.selectedAnnotationShape = null;
                 root.selectedImageLayerId = root.baseImageLayerId;
                 root.selectedTool = "select";
-                root.committedCanvas.requestPaint();
+                committedCanvas.requestPaint();
                 root.retrySourceImage();
                 keyScope.forceActiveFocus();
             } else {

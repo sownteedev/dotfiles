@@ -194,7 +194,7 @@ FocusScope {
     }
     Rectangle {
         anchors.fill: parent
-        color: Config.alpha(Config.md3.scrim, 0.48)
+        color: Config.appPopupScrim
 
         MouseArea {
             acceptedButtons: Qt.AllButtons
@@ -213,7 +213,9 @@ FocusScope {
         id: card
 
         anchors.centerIn: parent
-        color: Config.md3.surface_container
+        border.color: Config.appPopupOutline
+        border.width: 1
+        color: Config.appPopupSurface
         height: Math.min(parent.height - 36, 720)
         radius: 26
         width: Math.min(parent.width - 36, 820)
@@ -448,6 +450,7 @@ FocusScope {
         popupWidth: 360
         popupY: root.cameraPopupY
         rightMargin: root.cameraPopupRightMargin
+        surfaceColor: Config.appPopupSurface
         z: 10
 
         onDismissed: root.cameraPopupOpen = false

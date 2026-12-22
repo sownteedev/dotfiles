@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
@@ -21,7 +23,7 @@ Item {
     readonly property string connectionType: WifiService.connectionType
     property string expandedSsid: ""
     readonly property bool hasWifiDevice: WifiService.hasWifiDevice
-    readonly property bool isScanning: WifiService.scanning
+    readonly property bool isScanning: expandedSsid === "" && WifiService.scanning
 
     function connectWithPassword(network, password) {
         wifiPageRoot.connectionError = "";
@@ -31,20 +33,25 @@ Item {
         settingsPanel.openFor(ssid);
         WifiService.loadSettings(ssid);
     }
+    function setPasswordTarget(ssid) {
+        if (ssid !== "" && expandedSsid === "")
+            availableListView.heldSsids = availableListView.model.values.slice();
+        connectionError = "";
+        expandedSsid = ssid;
+    }
     function startScan() {
         WifiService.scan();
     }
     function updateServiceActivity() {
-        WifiService.active = controlRightWindow.active && wifiPageRoot.visible;
+        const active = controlRightWindow.active && wifiPageRoot.visible;
+        if (!active)
+            setPasswordTarget("");
+        WifiService.active = active;
     }
 
     anchors.fill: parent
 
-    Component.onCompleted: {
-        updateServiceActivity();
-        if (controlRightWindow.active)
-            startScan();
-    }
+    Component.onCompleted: updateServiceActivity()
     Component.onDestruction: {
         WifiService.active = false;
     }
@@ -63,6 +70,10 @@ Item {
     Connections {
         function onActiveChanged() {
             wifiPageRoot.updateServiceActivity();
+        }
+        function onWifiEnabledChanged() {
+            if (!controlRightWindow.wifiEnabled)
+                wifiPageRoot.setPasswordTarget("");
         }
 
         target: controlRightWindow
@@ -166,7 +177,9 @@ Item {
                         }
                         Rectangle {
                             color: reloadMouse.containsMouse ? Config.alpha(Config.md3.on_surface, 0.12) : "transparent"
+                            enabled: wifiPageRoot.expandedSsid === ""
                             height: 35
+                            opacity: enabled ? 1 : 0.4
                             radius: 15
                             visible: wifiPageRoot.hasWifiDevice
                             width: 35
@@ -414,56 +427,65 @@ Item {
                 ListView {
                     id: availableListView
 
+                    property var heldSsids: []
+                    readonly property var networksBySsid: {
+                        const networks = new Map();
+                        for (const network of WifiService.networkValues)
+                            networks.set(network.name, network);
+                        return networks;
+                    }
+
                     anchors.fill: parent
                     clip: true
                     interactive: false
                     spacing: 8
 
                     delegate: WifiNetworkRow {
-                        required property var modelData
+                        id: networkRow
 
-                        connected: modelData.connected
-                        connecting: modelData.state === ConnectionState.Connecting
+                        required property string modelData
+                        readonly property var network: availableListView.networksBySsid.get(ssid) ?? null
+
+                        available: network !== null
+                        connected: network?.connected ?? false
+                        connecting: network?.state === ConnectionState.Connecting
                         errorMessage: expanded ? wifiPageRoot.connectionError : ""
-                        expanded: modelData.name === wifiPageRoot.expandedSsid
-                        saved: modelData.known
-                        secured: modelData.security !== WifiSecurityType.Open
-                        signalStrength: Math.round(modelData.signalStrength * 100)
-                        ssid: modelData.name
+                        expanded: ssid === wifiPageRoot.expandedSsid
+                        saved: network?.known ?? false
+                        secured: network?.security !== WifiSecurityType.Open
+                        signalStrength: Math.round((network?.signalStrength ?? 0) * 100)
+                        ssid: modelData
 
                         onActivateRequested: {
-                            WifiService.connectNetwork(modelData);
+                            WifiService.connectNetwork(network);
                         }
                         onClearErrorRequested: wifiPageRoot.connectionError = ""
                         onConnectRequested: password => {
-                            wifiPageRoot.connectWithPassword(modelData, password);
+                            wifiPageRoot.connectWithPassword(network, password);
                         }
-                        onExpansionToggleRequested: {
-                            wifiPageRoot.expandedSsid = expanded ? "" : ssid;
-                            wifiPageRoot.connectionError = "";
+                        onConnectedChanged: {
+                            if (connected && expanded)
+                                wifiPageRoot.setPasswordTarget("");
                         }
+                        onExpansionToggleRequested: wifiPageRoot.setPasswordTarget(expanded ? "" : ssid)
                         onForgetRequested: {
-                            WifiService.forgetNetwork(modelData);
+                            WifiService.forgetNetwork(network);
                         }
-                        onQrRequested: controlRightWindow.openWifiQrCode(modelData)
+                        onQrRequested: controlRightWindow.openWifiQrCode(network)
                         onSettingsRequested: wifiPageRoot.openSettings(ssid)
 
                         Connections {
-                            function onConnectedChanged() {
-                                if (modelData.connected) {
-                                    wifiPageRoot.connectionError = "";
-                                    wifiPageRoot.expandedSsid = "";
-                                }
-                            }
                             function onConnectionFailed(reason) {
+                                if (!networkRow.expanded)
+                                    return;
                                 wifiPageRoot.connectionError = reason === ConnectionFailReason.NoSecrets ? "Wrong password or missing credentials" : "Connection failed: " + ConnectionFailReason.toString(reason);
                             }
 
-                            target: modelData
+                            target: networkRow.network
                         }
                     }
                     model: ScriptModel {
-                        values: WifiService.networkValues
+                        values: wifiPageRoot.expandedSsid !== "" ? availableListView.heldSsids : Array.from(availableListView.networksBySsid.keys())
                     }
                 } // ListView
             } // network list Item

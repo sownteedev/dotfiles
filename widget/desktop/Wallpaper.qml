@@ -312,7 +312,7 @@ PanelWindow {
         return true;
     }
 
-    WlrLayershell.layer: allowVideoFade ? WlrLayer.Bottom : WlrLayer.Background
+    WlrLayershell.layer: allowVideoFade && !WorkspaceService.spreadOpen ? WlrLayer.Bottom : WlrLayer.Background
     WlrLayershell.namespace: windowNamespace
     aboveWindows: false
     anchors.bottom: true

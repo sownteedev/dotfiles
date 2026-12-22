@@ -81,6 +81,11 @@ GreeterEntrance {
         }
     }
     Keys.onReleased: event => {
+        if (root.interactive && !root.idleMode && !event.isAutoRepeat && event.key === Qt.Key_Alt && GreeterSession.sessions.length > 1) {
+            GreeterSession.cycleSession();
+            event.accepted = true;
+            return;
+        }
         if (root.wakeKey !== 0 && event.key === root.wakeKey) {
             event.accepted = true;
             if (!event.isAutoRepeat) {

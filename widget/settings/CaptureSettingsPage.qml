@@ -1,6 +1,8 @@
+pragma ComponentBehavior: Bound
 import "../../"
 import "../../components"
 import "../../service"
+import "umbriel" as Umbriel
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -14,6 +16,7 @@ Item {
     property real capturePopupRightMargin: 12
     property string capturePopupTarget: ""
     property real capturePopupY: 0
+    readonly property var dotfilePaths: screenshotRows.map(row => "screenshot." + row.key).filter(path => UmbrielService.canApplyToDotfiles(path))
     property string editorDefaultTool: "pen"
     readonly property var editorToolOptions: [
         {
@@ -83,8 +86,8 @@ Item {
     ]
     readonly property bool headerActionEnabled: !SettingsHubService.busy
     readonly property string headerActionIcon: "document-save-symbolic"
-    readonly property string headerActionText: SettingsHubService.busy ? "Saving…" : "Apply & save"
-    readonly property bool headerActionVisible: true
+    readonly property string headerActionText: SettingsHubService.busy ? qsTr("Saving…") : qsTr("Save changes")
+    readonly property bool headerActionVisible: headerResetVisible
     readonly property bool headerResetVisible: baselineState !== "" && JSON.stringify(currentState()) !== baselineState
     readonly property var recordingMicrophoneOptions: {
         var options = (CaptureService.recordingMicrophoneOptions || []).slice();
@@ -105,11 +108,62 @@ Item {
         return options;
     }
     property string recordingMicrophoneSource: "default_input"
+    readonly property var screenshotOptions: [
+        {
+            key: "confirm_region",
+            label: qsTr("Confirm selection before capture")
+        },
+        {
+            key: "freeze_screen",
+            label: qsTr("Freeze screen")
+        },
+        {
+            key: "region_modifier",
+            label: qsTr("Move and resize modifier")
+        },
+        {
+            key: "region_border_width",
+            label: qsTr("Selection border width")
+        },
+        {
+            key: "region_dim_opacity",
+            label: qsTr("Dim outside selection")
+        },
+        {
+            key: "show_region_dimensions",
+            label: qsTr("Show selection size in pixels")
+        },
+        {
+            key: "show_region_hint",
+            label: qsTr("Show selection shortcuts")
+        },
+        {
+            key: "copy_to_clipboard",
+            label: qsTr("Copy to clipboard")
+        },
+        {
+            key: "save_to_file",
+            label: qsTr("Save to file")
+        },
+        {
+            key: "path",
+            label: qsTr("PNG file path")
+        }
+    ]
+    readonly property bool screenshotPopup: capturePopupTarget.startsWith("screenshot.")
+    readonly property var screenshotRows: screenshotOptions.filter(row => UmbrielService.editablePaths.includes("screenshot." + row.key))
 
     function capturePopupOptions() {
+        if (screenshotPopup)
+            return (UmbrielService.schema[capturePopupTarget]?.values ?? []).map(value => ({
+                        label: value,
+                        value
+                    }));
         return capturePopupTarget === "editor-tool" ? editorToolOptions : recordingMicrophoneOptions;
     }
     function capturePopupValue() {
+        if (screenshotPopup)
+            return UmbrielService.currentValue(capturePopupTarget);
         return capturePopupTarget === "editor-tool" ? editorDefaultTool : recordingMicrophoneSource;
     }
     function closeCapturePopup() {
@@ -117,7 +171,6 @@ Item {
     }
     function currentState() {
         return {
-            "captureScreenshotDirPath": screenshotDirField.text,
             "captureRecordingDirPath": recordingDirField.text,
             "captureAutoCopyScreenshot": copyScreenshotToggle.checked,
             "captureAutoCopyRecording": copyRecordingToggle.checked,
@@ -166,11 +219,18 @@ Item {
     function resetPage() {
         syncFields();
     }
+    function reviewDotfiles() {
+        closeCapturePopup();
+        review.present();
+    }
     function selectCapturePopupItem(item) {
         if (!item)
             return;
 
-        if (capturePopupTarget === "editor-tool")
+        if (screenshotPopup) {
+            if (item.value !== capturePopupValue())
+                UmbrielService.save(capturePopupTarget, item.value);
+        } else if (capturePopupTarget === "editor-tool")
             editorDefaultTool = String(item.value);
         else
             recordingMicrophoneSource = String(item.value);
@@ -179,7 +239,6 @@ Item {
     function syncFields() {
         closeCapturePopup();
         var settings = SettingsHubService.quickshellSettings || ({});
-        screenshotDirField.text = settings.captureScreenshotDirPath || Config.captureScreenshotDirPath;
         recordingDirField.text = settings.captureRecordingDirPath || Config.captureRecordingDirPath;
         copyScreenshotToggle.checked = settings.captureAutoCopyScreenshot ?? Config.captureAutoCopyScreenshot;
         copyRecordingToggle.checked = settings.captureAutoCopyRecording ?? Config.captureAutoCopyRecording;
@@ -191,7 +250,8 @@ Item {
         recordingMicrophoneToggle.checked = settings.captureRecordingMicrophone ?? Config.captureRecordingMicrophone;
         recordingMicrophoneSource = settings.captureRecordingMicrophoneSource || Config.captureRecordingMicrophoneSource;
         recordingModeChoice.value = settings.captureRecordingMode || Config.captureRecordingMode;
-        screenshotActionChoice.value = settings.captureScreenshotAction || Config.captureScreenshotAction;
+        const action = settings.captureScreenshotAction || Config.captureScreenshotAction;
+        screenshotActionChoice.value = action === "copy" || action === "save" ? "silent" : action;
         screenshotFilenameField.text = settings.captureScreenshotFilenameTemplate || Config.captureScreenshotFilenameTemplate;
         screenshotFormatChoice.value = settings.captureScreenshotFormat || Config.captureScreenshotFormat;
         screenshotQualityField.text = String(settings.captureScreenshotQuality ?? Config.captureScreenshotQuality);
@@ -199,14 +259,26 @@ Item {
         baselineState = JSON.stringify(currentState());
     }
     function triggerHeaderAction() {
-        SettingsHubService.saveQuickshell(currentState());
+        closeCapturePopup();
+        const settings = currentState();
+        // Older Core versions still expose a separate screenshot folder and reject "silent".
+        if (settings.captureScreenshotAction === "silent" && SettingsHubService.quickshellSettings?.captureScreenshotDirPath !== undefined)
+            settings.captureScreenshotAction = "save";
+        SettingsHubService.saveQuickshell(settings);
     }
 
     Component.onCompleted: {
         syncFields();
+        UmbrielService.refresh(!UmbrielService.revision);
         CaptureService.refreshRecordingMicrophones();
     }
 
+    Umbriel.DotfileReview {
+        id: review
+
+        canApply: root.headerActionEnabled && !UmbrielService.busy
+        paths: root.dotfilePaths
+    }
     Connections {
         function onQuickshellSettingsChanged() {
             root.syncFields();
@@ -214,86 +286,60 @@ Item {
 
         target: SettingsHubService
     }
-    ScrollView {
-        id: scroll
+    SettingsPageContent {
+        id: pageContent
 
         anchors.fill: parent
-        contentHeight: content.implicitHeight
-        contentWidth: availableWidth
+        scrollBarColor: Config.md3.primary
 
-        ScrollBar.horizontal: SlimScrollBar {
+        onMovementStarted: root.closeCapturePopup()
+
+        SettingsExpressiveGroup {
             accentColor: Config.md3.primary
-        }
-        ScrollBar.vertical: SlimScrollBar {
-            accentColor: Config.md3.primary
-        }
+            iconName: "camera-photo-symbolic"
+            note: UmbrielService.connected && UmbrielService.schema["screenshot.region_modifier"] && !UmbrielService.values["screenshot.region_modifier"] ? qsTr("Sign out and back in to use the new region controls in Umbriel.") : qsTr("Umbriel · Changes apply immediately to Print shortcuts and Mod+Shift+S.")
+            title: qsTr("Screenshots")
 
-        GridLayout {
-            id: content
+            SettingsControlRow {
+                label: UmbrielService.busy ? qsTr("Reading Umbriel settings…") : qsTr("Screenshot settings unavailable")
+                note: {
+                    if (UmbrielService.error || UmbrielService.busy)
+                        return UmbrielService.error;
+                    if (!UmbrielService.overridesPath)
+                        return qsTr("Start Umbriel with --overrides to edit these settings.");
+                    return qsTr("Check that your Umbriel version supports screenshots.");
+                }
+                showDivider: false
+                visible: !root.screenshotRows.length || !UmbrielService.writable || (UmbrielService.error !== "" && !UmbrielService.errorKey)
 
-            columnSpacing: 12
-            columns: 1
-            rowSpacing: 12
-            uniformCellWidths: true
-            width: scroll.availableWidth
-            x: (scroll.availableWidth - width) / 2
+                SettingsActionButton {
+                    enabled: !UmbrielService.busy
+                    iconName: "view-refresh-symbolic"
+                    text: qsTr("Retry")
 
-            SettingsSectionCard {
-                Layout.columnSpan: content.columns
-                Layout.fillWidth: true
-                accentColor: Config.md3.primary
-                headerOutside: true
-                iconName: "folder-symbolic"
-                note: "The screenshot path is also written to Niri so the watcher stays in sync"
-                title: "Storage"
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 14
-
-                    SettingsTextField {
-                        id: screenshotDirField
-
-                        Layout.fillWidth: true
-                        actionIcon: "folder-open-symbolic"
-                        label: "Screenshot folder"
-                        placeholder: "~/Pictures/Screenshots"
-
-                        onActionClicked: {
-                            SettingsHubService.filePickerDialog.open(screenshotDirField, "file://" + Config.expandHomePath("~"), true);
-                        }
-                    }
-                    SettingsTextField {
-                        id: recordingDirField
-
-                        Layout.fillWidth: true
-                        actionIcon: "folder-open-symbolic"
-                        label: "Recording folder"
-                        placeholder: "~/Videos"
-
-                        onActionClicked: {
-                            SettingsHubService.filePickerDialog.open(recordingDirField, "file://" + Config.expandHomePath("~"), true);
-                        }
-                    }
+                    onClicked: UmbrielService.refresh(true)
                 }
             }
-            SettingsSectionCard {
-                Layout.fillWidth: true
-                accentColor: Config.md3.primary
-                headerOutside: true
-                iconName: "camera-photo-symbolic"
-                note: qsTr("Choose what happens after capture and how images are exported")
-                title: qsTr("Screenshot")
+            Repeater {
+                model: root.screenshotRows
 
-                SettingsSelectRow {
-                    label: qsTr("Default editor tool")
-                    note: qsTr("Selected automatically whenever Screenshot Editor opens")
-                    valueText: root.optionLabel(root.editorToolOptions, root.editorDefaultTool, qsTr("Pen"))
+                delegate: Umbriel.OptionRow {
+                    required property var modelData
 
-                    onClicked: sourceItem => {
-                        return root.openCapturePopup(sourceItem, "editor-tool");
-                    }
+                    label: modelData.label
+                    optionKey: "screenshot." + modelData.key
+
+                    onSelectRequested: (anchor, path) => root.openCapturePopup(anchor, path)
                 }
+            }
+        }
+        SettingsExpressiveGroup {
+            accentColor: Config.md3.secondary
+            iconName: "document-edit-symbolic"
+            note: qsTr("Mod+Shift+S only · Silent skips the preview and editor.")
+            title: qsTr("Screenshot Editor")
+
+            SettingsExpressiveTile {
                 SettingsChoiceRow {
                     id: screenshotActionChoice
 
@@ -309,21 +355,19 @@ Item {
                             "value": "editor"
                         },
                         {
-                            "label": qsTr("Copy directly"),
-                            "value": "copy"
-                        },
-                        {
-                            "label": qsTr("Save only"),
-                            "value": "save"
+                            "label": qsTr("Silent"),
+                            "value": "silent"
                         }
                     ]
                 }
+            }
+            SettingsExpressiveTile {
                 SettingsChoiceRow {
                     id: screenshotFormatChoice
 
                     Layout.fillWidth: true
-                    label: qsTr("Image format")
-                    note: qsTr("JPEG and WebP use the quality value below")
+                    label: qsTr("Edited image format")
+                    note: qsTr("Original screenshots are always PNG")
                     options: [
                         {
                             "label": "PNG",
@@ -339,6 +383,8 @@ Item {
                         }
                     ]
                 }
+            }
+            SettingsExpressiveTile {
                 GridLayout {
                     Layout.fillWidth: true
                     columnSpacing: 12
@@ -367,288 +413,184 @@ Item {
                         }
                     }
                 }
-                SettingsToggleRow {
-                    id: copyScreenshotToggle
-
-                    label: qsTr("Copy edited screenshot")
-                    note: qsTr("Places the final exported image on the clipboard")
-
-                    onToggled: value => {
-                        return checked = value;
-                    }
-                }
             }
-            SettingsSectionCard {
-                Layout.fillWidth: true
+            SettingsSelectRow {
                 accentColor: Config.md3.primary
-                compact: true
-                headerOutside: true
-                iconName: "media-record-symbolic"
-                note: qsTr("Capture area, encoding and recording behavior")
-                title: qsTr("Recording")
+                label: qsTr("Default editor tool")
+                valueText: root.optionLabel(root.editorToolOptions, root.editorDefaultTool, qsTr("Pen"))
 
-                GridLayout {
-                    id: recordingGroupGrid
+                onClicked: sourceItem => root.openCapturePopup(sourceItem, "editor-tool")
+            }
+            SettingsToggleRow {
+                id: copyScreenshotToggle
+
+                label: qsTr("Copy after editing")
+                note: qsTr("Places the final exported image on the clipboard")
+
+                onToggled: value => checked = value
+            }
+        }
+        SettingsExpressiveGroup {
+            accentColor: Config.md3.secondary
+            iconName: "media-record-symbolic"
+            note: qsTr("Capture area, encoding and recording behavior")
+            title: qsTr("Screen Recording")
+
+            SettingsExpressiveTile {
+                SettingsTextField {
+                    id: recordingDirField
 
                     Layout.fillWidth: true
-                    columnSpacing: 12
-                    columns: width >= 900 ? 3 : width >= 620 ? 2 : 1
+                    actionIcon: "folder-open-symbolic"
+                    label: qsTr("Recording folder")
+                    placeholder: "~/Videos"
+
+                    onActionClicked: SettingsHubService.filePickerDialog.open(recordingDirField, "file://" + Config.expandHomePath("~"), true)
+                }
+            }
+            SettingsExpressiveTile {
+                GridLayout {
+                    Layout.fillWidth: true
+                    columnSpacing: 16
+                    columns: width >= 620 ? 2 : 1
                     rowSpacing: 12
                     uniformCellWidths: true
 
-                    Rectangle {
-                        id: recordingCapturePanel
+                    SettingsChoiceRow {
+                        id: recordingModeChoice
 
-                        Layout.fillHeight: true
                         Layout.fillWidth: true
-                        border.color: Config.alpha(Config.md3.on_surface, 0.065)
-                        border.width: 1
-                        color: Config.alpha(Config.md3.on_surface, 0.035)
-                        implicitHeight: recordingCaptureContent.implicitHeight + 28
-                        radius: 14
-
-                        ColumnLayout {
-                            id: recordingCaptureContent
-
-                            anchors.fill: parent
-                            anchors.margins: 14
-                            spacing: 12
-
-                            RowLayout {
-                                Layout.fillWidth: true
-                                spacing: 10
-
-                                Rectangle {
-                                    Layout.preferredHeight: 30
-                                    Layout.preferredWidth: 4
-                                    color: Config.md3.primary
-                                    radius: 2
-                                }
-                                SettingsLabelBlock {
-                                    Layout.fillWidth: true
-                                    emphasized: true
-                                    headline: qsTr("Capture")
-                                    supportingText: qsTr("Area and start delay")
-                                }
+                        label: qsTr("Capture area")
+                        options: [
+                            {
+                                "label": qsTr("Region"),
+                                "value": "region"
+                            },
+                            {
+                                "label": qsTr("Full screen"),
+                                "value": "screen"
                             }
-                            SettingsChoiceRow {
-                                id: recordingModeChoice
-
-                                Layout.fillWidth: true
-                                label: qsTr("Capture area")
-                                options: [
-                                    {
-                                        "label": qsTr("Region"),
-                                        "value": "region"
-                                    },
-                                    {
-                                        "label": qsTr("Full screen"),
-                                        "value": "screen"
-                                    }
-                                ]
-                            }
-                            SettingsChoiceRow {
-                                id: recordingCountdownChoice
-
-                                Layout.fillWidth: true
-                                label: qsTr("Start delay")
-                                options: [
-                                    {
-                                        "label": qsTr("Off"),
-                                        "value": "0"
-                                    },
-                                    {
-                                        "label": qsTr("3 s"),
-                                        "value": "3"
-                                    },
-                                    {
-                                        "label": qsTr("5 s"),
-                                        "value": "5"
-                                    },
-                                    {
-                                        "label": qsTr("10 s"),
-                                        "value": "10"
-                                    }
-                                ]
-                            }
-                        }
+                        ]
                     }
-                    Rectangle {
-                        id: recordingEncodingPanel
+                    SettingsChoiceRow {
+                        id: recordingCountdownChoice
 
-                        Layout.fillHeight: true
                         Layout.fillWidth: true
-                        border.color: Config.alpha(Config.md3.on_surface, 0.065)
-                        border.width: 1
-                        color: Config.alpha(Config.md3.on_surface, 0.035)
-                        implicitHeight: recordingEncodingContent.implicitHeight + 28
-                        radius: 14
-
-                        ColumnLayout {
-                            id: recordingEncodingContent
-
-                            anchors.fill: parent
-                            anchors.margins: 14
-                            spacing: 12
-
-                            RowLayout {
-                                Layout.fillWidth: true
-                                spacing: 10
-
-                                Rectangle {
-                                    Layout.preferredHeight: 30
-                                    Layout.preferredWidth: 4
-                                    color: Config.md3.secondary
-                                    radius: 2
-                                }
-                                SettingsLabelBlock {
-                                    Layout.fillWidth: true
-                                    emphasized: true
-                                    headline: qsTr("Encoding")
-                                    supportingText: qsTr("Frame rate, codec and quality")
-                                }
+                        label: qsTr("Start delay")
+                        options: [
+                            {
+                                "label": qsTr("Off"),
+                                "value": "0"
+                            },
+                            {
+                                "label": qsTr("3 s"),
+                                "value": "3"
+                            },
+                            {
+                                "label": qsTr("5 s"),
+                                "value": "5"
+                            },
+                            {
+                                "label": qsTr("10 s"),
+                                "value": "10"
                             }
-                            SettingsTextField {
-                                id: recordingFpsField
-
-                                Layout.fillWidth: true
-                                label: qsTr("Frame rate (FPS)")
-                                placeholder: "60"
-
-                                inputItem.validator: IntValidator {
-                                    bottom: 5
-                                    top: 165
-                                }
-                            }
-                            SettingsChoiceRow {
-                                id: recordingCodecChoice
-
-                                Layout.fillWidth: true
-                                label: qsTr("Codec")
-                                options: [
-                                    {
-                                        "label": "H.264",
-                                        "value": "h264"
-                                    },
-                                    {
-                                        "label": "HEVC",
-                                        "value": "hevc"
-                                    }
-                                ]
-                            }
-                            SettingsChoiceRow {
-                                id: recordingQualityChoice
-
-                                Layout.fillWidth: true
-                                label: qsTr("Quality")
-                                options: [
-                                    {
-                                        "label": qsTr("Medium"),
-                                        "value": "medium"
-                                    },
-                                    {
-                                        "label": qsTr("High"),
-                                        "value": "high"
-                                    },
-                                    {
-                                        "label": qsTr("Very high"),
-                                        "value": "very_high"
-                                    }
-                                ]
-                            }
-                        }
-                    }
-                    Rectangle {
-                        id: recordingBehaviorPanel
-
-                        Layout.columnSpan: recordingGroupGrid.columns === 2 ? 2 : 1
-                        Layout.fillHeight: true
-                        Layout.fillWidth: true
-                        border.color: Config.alpha(Config.md3.on_surface, 0.065)
-                        border.width: 1
-                        color: Config.alpha(Config.md3.on_surface, 0.035)
-                        implicitHeight: recordingBehaviorContent.implicitHeight + 28
-                        radius: 14
-
-                        ColumnLayout {
-                            id: recordingBehaviorContent
-
-                            anchors.fill: parent
-                            anchors.margins: 14
-                            spacing: 8
-
-                            RowLayout {
-                                Layout.fillWidth: true
-                                spacing: 10
-
-                                Rectangle {
-                                    Layout.preferredHeight: 30
-                                    Layout.preferredWidth: 4
-                                    color: Config.md3.tertiary
-                                    radius: 2
-                                }
-                                SettingsLabelBlock {
-                                    Layout.fillWidth: true
-                                    emphasized: true
-                                    headline: qsTr("Behavior")
-                                    supportingText: qsTr("Cursor, microphone and clipboard")
-                                }
-                            }
-                            GridLayout {
-                                id: recordingBehaviorGrid
-
-                                Layout.fillWidth: true
-                                columnSpacing: 12
-                                columns: recordingBehaviorPanel.width >= 760 ? 3 : recordingBehaviorPanel.width >= 500 ? 2 : 1
-                                rowSpacing: 4
-                                uniformCellWidths: true
-
-                                SettingsToggleRow {
-                                    id: recordingCursorToggle
-
-                                    label: qsTr("Capture cursor")
-                                    note: qsTr("Show the pointer in the video")
-
-                                    onToggled: value => {
-                                        return checked = value;
-                                    }
-                                }
-                                SettingsToggleRow {
-                                    id: recordingMicrophoneToggle
-
-                                    label: qsTr("Record microphone")
-                                    note: qsTr("Mix voice with system audio")
-
-                                    onToggled: value => {
-                                        return checked = value;
-                                    }
-                                }
-                                SettingsToggleRow {
-                                    id: copyRecordingToggle
-
-                                    label: qsTr("Copy after stop")
-                                    note: qsTr("Copy the recording as a file")
-
-                                    onToggled: value => {
-                                        return checked = value;
-                                    }
-                                }
-                                SettingsSelectRow {
-                                    Layout.columnSpan: recordingBehaviorGrid.columns
-                                    enabled: recordingMicrophoneToggle.checked
-                                    label: qsTr("Microphone source")
-                                    note: CaptureService.recordingMicrophoneQueryBusy ? qsTr("Refreshing available devices…") : qsTr("Select the input device used for your voice")
-                                    valueText: root.optionLabel(root.recordingMicrophoneOptions, root.recordingMicrophoneSource, qsTr("Default microphone"))
-                                    visible: recordingMicrophoneToggle.checked
-
-                                    onClicked: sourceItem => {
-                                        return root.openCapturePopup(sourceItem, "microphone");
-                                    }
-                                }
-                            }
-                        }
+                        ]
                     }
                 }
+            }
+            SettingsExpressiveTile {
+                GridLayout {
+                    Layout.fillWidth: true
+                    columnSpacing: 14
+                    columns: width >= 620 ? 2 : 1
+                    rowSpacing: 12
+                    uniformCellWidths: true
+
+                    SettingsTextField {
+                        id: recordingFpsField
+
+                        Layout.fillWidth: true
+                        label: qsTr("Frame rate (FPS)")
+                        placeholder: "60"
+
+                        inputItem.validator: IntValidator {
+                            bottom: 5
+                            top: 165
+                        }
+                    }
+                    SettingsChoiceRow {
+                        id: recordingCodecChoice
+
+                        Layout.fillWidth: true
+                        label: qsTr("Codec")
+                        options: [
+                            {
+                                "label": "H.264",
+                                "value": "h264"
+                            },
+                            {
+                                "label": "HEVC",
+                                "value": "hevc"
+                            }
+                        ]
+                    }
+                    SettingsChoiceRow {
+                        id: recordingQualityChoice
+
+                        Layout.columnSpan: width >= 620 ? 2 : 1
+                        Layout.fillWidth: true
+                        label: qsTr("Quality")
+                        options: [
+                            {
+                                "label": qsTr("Medium"),
+                                "value": "medium"
+                            },
+                            {
+                                "label": qsTr("High"),
+                                "value": "high"
+                            },
+                            {
+                                "label": qsTr("Very high"),
+                                "value": "very_high"
+                            }
+                        ]
+                    }
+                }
+            }
+            SettingsToggleRow {
+                id: recordingCursorToggle
+
+                label: qsTr("Capture cursor")
+                note: qsTr("Show the pointer in the video")
+
+                onToggled: value => checked = value
+            }
+            SettingsToggleRow {
+                id: recordingMicrophoneToggle
+
+                label: qsTr("Record microphone")
+                note: qsTr("Mix voice with system audio")
+
+                onToggled: value => checked = value
+            }
+            SettingsSelectRow {
+                accentColor: Config.md3.secondary
+                controlWidth: 260
+                enabled: recordingMicrophoneToggle.checked
+                label: qsTr("Microphone source")
+                note: CaptureService.recordingMicrophoneQueryBusy ? qsTr("Refreshing available devices…") : qsTr("Select the input device used for your voice")
+                valueText: root.optionLabel(root.recordingMicrophoneOptions, root.recordingMicrophoneSource, qsTr("Default microphone"))
+                visible: recordingMicrophoneToggle.checked
+
+                onClicked: sourceItem => root.openCapturePopup(sourceItem, "microphone")
+            }
+            SettingsToggleRow {
+                id: copyRecordingToggle
+
+                label: qsTr("Copy after stop")
+                note: qsTr("Copy the recording as a file")
+
+                onToggled: value => checked = value
             }
         }
     }
@@ -661,23 +603,17 @@ Item {
         model: root.capturePopupOptions()
         openAbove: root.capturePopupOpenAbove
         opened: root.capturePopupOpen
-        popupWidth: root.capturePopupTarget === "microphone" ? 360 : 260
+        popupWidth: 360
         popupY: root.capturePopupY
         rightMargin: root.capturePopupRightMargin
         rowHeight: 44
         shadowOpacity: 0.5
+        surfaceColor: Config.appPopupSurface
         z: 30
 
         onDismissed: root.closeCapturePopup()
         onItemSelected: item => {
             return root.selectCapturePopupItem(item);
         }
-    }
-    Connections {
-        function onMovementStarted() {
-            root.closeCapturePopup();
-        }
-
-        target: scroll.contentItem
     }
 }

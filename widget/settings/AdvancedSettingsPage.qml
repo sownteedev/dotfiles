@@ -11,26 +11,28 @@ Item {
     property string confirmCacheScope: ""
     readonly property bool headerActionEnabled: !SettingsHubService.busy
     readonly property string headerActionIcon: "document-save-symbolic"
-    readonly property string headerActionText: SettingsHubService.busy ? "Saving…" : "Apply & save"
+    readonly property string headerActionText: SettingsHubService.busy ? qsTr("Saving…") : qsTr("Apply & save")
     readonly property bool headerActionVisible: true
     readonly property bool headerResetVisible: baselineState !== "" && JSON.stringify(currentState()) !== baselineState
 
     function currentState() {
         return {
             "shellReducedMotion": reducedMotionToggle.checked,
-            "shellAnimationScale": Number(animationScaleField.text),
+            "shellAnimationScale": animationScaleField.text.trim() === "" ? Config.shellAnimationScale : Number(animationScaleField.text),
             "shellLowPowerMode": lowPowerToggle.checked,
             "cavaEnabled": cavaToggle.checked,
             "osdEnabled": osdToggle.checked,
-            "osdDuration": Number(osdDurationField.text),
+            "osdDuration": osdDurationField.text.trim() === "" ? Config.osdDuration : Number(osdDurationField.text),
             "osdPosition": osdPositionChoice.value,
             "osdShowVolume": volumeOsdToggle.checked,
             "osdShowMicrophone": microphoneOsdToggle.checked,
             "osdShowBrightness": brightnessOsdToggle.checked,
-            "audioMaxVolume": Number(maxVolumeField.text) / 100
+            "audioMaxVolume": (maxVolumeField.text.trim() === "" ? Math.round(Config.audioMaxVolume * 100) : Number(maxVolumeField.text)) / 100
         };
     }
     function resetPage() {
+        confirmCacheScope = "";
+        cacheConfirmTimer.stop();
         syncFields();
     }
     function syncFields() {
@@ -57,6 +59,14 @@ Item {
         DiagnosticsService.refresh();
     }
 
+    Timer {
+        id: cacheConfirmTimer
+
+        interval: 3500
+        repeat: false
+
+        onTriggered: root.confirmCacheScope = ""
+    }
     Connections {
         function onQuickshellSettingsChanged() {
             root.syncFields();
@@ -69,243 +79,215 @@ Item {
 
         anchors.fill: parent
 
-        SettingsSectionCard {
-            Layout.fillWidth: true
+        SettingsExpressiveGroup {
             accentColor: Config.md3.secondary
-            compact: true
-            headerOutside: true
             iconName: "applications-system-symbolic"
-            note: "Reduce rendering work without changing the visual hierarchy"
-            title: "Motion and performance"
+            note: qsTr("Reduce rendering work without changing the visual hierarchy")
+            title: qsTr("Motion and performance")
 
-            GridLayout {
-                Layout.fillWidth: true
-                columnSpacing: 10
-                columns: 1
-                rowSpacing: 10
-                uniformCellWidths: true
+            SettingsControlRow {
+                controlWidth: 160
+                label: qsTr("Animation scale")
+                note: qsTr("Multiplier from 0.0 to 2.0")
 
                 SettingsTextField {
                     id: animationScaleField
 
                     Layout.fillWidth: true
-                    label: "Animation scale"
+                    fieldHeight: 42
+                    label: qsTr("Animation scale")
                     placeholder: "1.0"
+                    showLabel: false
 
                     inputItem.validator: DoubleValidator {
                         bottom: 0
                         decimals: 2
+                        notation: DoubleValidator.StandardNotation
                         top: 2
                     }
                 }
-                SettingsToggleTile {
-                    id: reducedMotionToggle
+            }
+            SettingsToggleTile {
+                id: reducedMotionToggle
 
-                    label: "Reduce motion"
-                    note: "Prefer short fades over large movement"
+                label: qsTr("Reduce motion")
+                note: qsTr("Prefer short fades over large movement")
+            }
+            SettingsToggleTile {
+                id: lowPowerToggle
 
-                    onToggled: value => checked = value
-                }
-                SettingsToggleTile {
-                    id: lowPowerToggle
+                label: qsTr("Low-power rendering")
+                note: qsTr("Reduce decorative rendering work")
+            }
+            SettingsToggleTile {
+                id: cavaToggle
 
-                    label: "Low-power rendering"
-                    note: "Reduce decorative rendering work"
-
-                    onToggled: value => checked = value
-                }
-                SettingsToggleTile {
-                    id: cavaToggle
-
-                    label: "Audio spectrum"
-                    note: "Cava visualization in media surfaces"
-
-                    onToggled: value => checked = value
-                }
+                label: qsTr("Audio spectrum")
+                note: qsTr("Cava visualization in media surfaces")
             }
         }
-        SettingsSectionCard {
-            Layout.fillWidth: true
+        SettingsExpressiveGroup {
             accentColor: Config.md3.primary
-            compact: true
-            headerOutside: true
             iconName: "audio-volume-high-symbolic"
-            note: "On-screen feedback for hardware controls"
-            title: "OSD and audio"
+            note: qsTr("On-screen feedback and audio limits for hardware controls")
+            title: qsTr("OSD and audio")
 
-            SettingsToggleTile {
-                id: osdToggle
+            SettingsControlRow {
+                controlWidth: 160
+                label: qsTr("Maximum volume (%)")
+                note: qsTr("Upper volume limit (50–150%)")
 
-                label: "Enable OSD"
-                note: "Show feedback for volume, microphone and brightness"
-
-                onToggled: value => checked = value
-            }
-            GridLayout {
-                id: osdControlsGrid
-
-                Layout.fillWidth: true
-                columnSpacing: 12
-                columns: width >= 620 ? 2 : 1
-                enabled: osdToggle.checked
-                opacity: enabled ? 1 : 0.45
-                rowSpacing: 12
-                uniformCellWidths: true
-
-                SettingsTextField {
-                    id: osdDurationField
-
-                    Layout.fillWidth: true
-                    label: "Duration (ms)"
-                    placeholder: "2000"
-
-                    inputItem.validator: IntValidator {
-                        bottom: 500
-                        top: 10000
-                    }
-                }
                 SettingsTextField {
                     id: maxVolumeField
 
                     Layout.fillWidth: true
-                    label: "Maximum volume (%)"
+                    fieldHeight: 42
+                    label: qsTr("Maximum volume (%)")
                     placeholder: "100"
+                    showLabel: false
 
                     inputItem.validator: IntValidator {
                         bottom: 50
                         top: 150
                     }
                 }
-                SettingsChoiceRow {
-                    id: osdPositionChoice
-
-                    Layout.columnSpan: osdControlsGrid.columns
-                    Layout.fillWidth: true
-                    label: "Position"
-                    options: [
-                        {
-                            "label": "Bottom",
-                            "value": "bottom"
-                        },
-                        {
-                            "label": "Top",
-                            "value": "top"
-                        }
-                    ]
-
-                    onSelected: value => osdPositionChoice.value = value
-                }
             }
-            GridLayout {
-                Layout.fillWidth: true
-                columnSpacing: 10
-                columns: 1
+            SettingsToggleTile {
+                id: osdToggle
+
+                label: qsTr("Enable OSD")
+                note: qsTr("Show feedback for volume, microphone and brightness")
+            }
+            SettingsControlRow {
+                controlWidth: 160
                 enabled: osdToggle.checked
-                opacity: enabled ? 1 : 0.45
-                rowSpacing: 10
-                uniformCellWidths: true
+                label: qsTr("OSD duration (ms)")
+                note: qsTr("How long popups stay visible (500–10000 ms)")
 
-                SettingsToggleTile {
-                    id: volumeOsdToggle
+                SettingsTextField {
+                    id: osdDurationField
 
-                    label: "Volume"
+                    Layout.fillWidth: true
+                    editable: osdToggle.checked
+                    fieldHeight: 42
+                    label: qsTr("Duration (ms)")
+                    placeholder: "2000"
+                    showLabel: false
 
-                    onToggled: value => checked = value
-                }
-                SettingsToggleTile {
-                    id: microphoneOsdToggle
-
-                    label: "Microphone"
-
-                    onToggled: value => checked = value
-                }
-                SettingsToggleTile {
-                    id: brightnessOsdToggle
-
-                    label: "Brightness"
-
-                    onToggled: value => checked = value
-                }
-            }
-        }
-        SettingsSectionCard {
-            Layout.columnSpan: pageContent.columnCount
-            Layout.fillWidth: true
-            accentColor: Config.md3.tertiary
-            compact: true
-            headerOutside: true
-            iconName: "system-run-symbolic"
-            note: DiagnosticsService.busy ? "Checking the local system…" : "Required tools should be available; optional tools only affect their matching feature"
-            title: "Dependencies"
-
-            Flow {
-                Layout.fillWidth: true
-                spacing: 8
-
-                Repeater {
-                    model: DiagnosticsService.dependencies
-
-                    delegate: Rectangle {
-                        id: dependencyBadge
-
-                        required property var modelData
-
-                        border.color: Config.alpha(modelData.available ? Config.md3.secondary : modelData.required ? Config.md3.error : Config.md3.tertiary, 0.3)
-                        border.width: 1
-                        color: Config.alpha(modelData.available ? Config.md3.secondary : modelData.required ? Config.md3.error : Config.md3.tertiary, 0.1)
-                        height: 34
-                        radius: 11
-                        width: dependencyText.implicitWidth + 24
-
-                        Text {
-                            id: dependencyText
-
-                            anchors.centerIn: parent
-                            color: dependencyBadge.modelData.available ? Config.md3.secondary : dependencyBadge.modelData.required ? Config.md3.error : Config.md3.tertiary
-                            font.family: Config.fontName
-                            font.pixelSize: 12
-                            font.weight: Font.DemiBold
-                            text: (dependencyBadge.modelData.available ? "✓ " : "! ") + dependencyBadge.modelData.name
-                        }
+                    inputItem.validator: IntValidator {
+                        bottom: 500
+                        top: 10000
                     }
                 }
             }
-            SettingsActionButton {
-                enabled: !DiagnosticsService.busy
-                iconName: "view-refresh-symbolic"
-                iconOnly: true
-                text: DiagnosticsService.busy ? "Checking…" : "Refresh"
+            SettingsExpressiveTile {
+                enabled: osdToggle.checked
 
-                onClicked: DiagnosticsService.refresh()
+                SettingsChoiceRow {
+                    id: osdPositionChoice
+
+                    Layout.fillWidth: true
+                    enabled: osdToggle.checked
+                    label: qsTr("OSD position")
+                    options: [
+                        {
+                            "label": qsTr("Bottom"),
+                            "value": "bottom"
+                        },
+                        {
+                            "label": qsTr("Top"),
+                            "value": "top"
+                        }
+                    ]
+                }
+            }
+            SettingsToggleTile {
+                id: volumeOsdToggle
+
+                enabled: osdToggle.checked
+                label: qsTr("Volume OSD")
+            }
+            SettingsToggleTile {
+                id: microphoneOsdToggle
+
+                enabled: osdToggle.checked
+                label: qsTr("Microphone OSD")
+            }
+            SettingsToggleTile {
+                id: brightnessOsdToggle
+
+                enabled: osdToggle.checked
+                label: qsTr("Brightness OSD")
             }
         }
-        SettingsSectionCard {
-            Layout.columnSpan: pageContent.columnCount
-            Layout.fillWidth: true
+        SettingsExpressiveGroup {
+            accentColor: Config.md3.tertiary
+            iconName: "system-run-symbolic"
+            note: DiagnosticsService.busy ? qsTr("Checking the local system…") : qsTr("Required tools should be available; optional tools only affect their matching feature")
+            title: qsTr("Dependencies")
+
+            SettingsExpressiveTile {
+                Flow {
+                    Layout.fillWidth: true
+                    spacing: 8
+
+                    Repeater {
+                        model: DiagnosticsService.dependencies
+
+                        delegate: Rectangle {
+                            id: dependencyBadge
+
+                            readonly property color badgeColor: modelData.available ? Config.md3.primary : modelData.required ? Config.md3.error : Config.md3.tertiary
+                            required property var modelData
+
+                            border.color: Config.alpha(badgeColor, 0.34)
+                            border.width: 1
+                            color: Config.alpha(badgeColor, Config.lightTheme ? 0.12 : 0.14)
+                            height: 32
+                            radius: Md3.shape.full
+                            width: dependencyText.implicitWidth + 22
+
+                            Text {
+                                id: dependencyText
+
+                                anchors.centerIn: parent
+                                color: dependencyBadge.badgeColor
+                                font.family: Config.fontName
+                                font.pixelSize: 12
+                                font.weight: Font.DemiBold
+                                text: (dependencyBadge.modelData.available ? "✓ " : "! ") + dependencyBadge.modelData.name + (dependencyBadge.modelData.status ? " · " + dependencyBadge.modelData.status : "")
+                            }
+                        }
+                    }
+                }
+                SettingsActionButton {
+                    Layout.topMargin: 4
+                    enabled: !DiagnosticsService.busy
+                    iconName: "view-refresh-symbolic"
+                    spinning: DiagnosticsService.busy
+                    text: DiagnosticsService.busy ? qsTr("Checking…") : qsTr("Refresh diagnostics")
+                    tonal: true
+
+                    onClicked: DiagnosticsService.refresh()
+                }
+            }
+        }
+        SettingsExpressiveGroup {
             accentColor: Config.md3.error
-            compact: true
-            headerOutside: true
             iconName: "user-trash-symbolic"
-            note: "Only generated previews and backdrops are removed; downloaded wallpapers stay installed"
-            title: "Cache"
+            note: qsTr("Only generated previews and backdrops are removed; downloaded wallpapers stay installed")
+            title: qsTr("Cache")
 
             Repeater {
                 model: DiagnosticsService.caches
 
-                delegate: Rectangle {
+                delegate: SettingsExpressiveTile {
                     id: cacheRow
 
                     required property var modelData
 
-                    Layout.fillWidth: true
-                    color: Config.alpha(Config.md3.on_surface, 0.04)
-                    implicitHeight: 58
-                    radius: 13
-
                     RowLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: 14
-                        anchors.rightMargin: 8
+                        Layout.fillWidth: true
                         spacing: 12
 
                         SettingsLabelBlock {
@@ -316,16 +298,20 @@ Item {
                             supportingText: DiagnosticsService.formatBytes(cacheRow.modelData.bytes) + "  ·  " + cacheRow.modelData.path
                         }
                         SettingsActionButton {
+                            Layout.preferredHeight: 38
+                            destructive: root.confirmCacheScope === cacheRow.modelData.scope
                             enabled: !DiagnosticsService.busy
                             iconName: root.confirmCacheScope === cacheRow.modelData.scope ? "dialog-warning-symbolic" : "user-trash-symbolic"
-                            iconOnly: root.confirmCacheScope !== cacheRow.modelData.scope
-                            text: root.confirmCacheScope === cacheRow.modelData.scope ? "Confirm clear" : "Clear"
+                            text: root.confirmCacheScope === cacheRow.modelData.scope ? qsTr("Confirm clear") : qsTr("Clear")
+                            tonal: root.confirmCacheScope !== cacheRow.modelData.scope
 
                             onClicked: {
                                 if (root.confirmCacheScope !== cacheRow.modelData.scope) {
                                     root.confirmCacheScope = cacheRow.modelData.scope;
+                                    cacheConfirmTimer.restart();
                                     return;
                                 }
+                                cacheConfirmTimer.stop();
                                 root.confirmCacheScope = "";
                                 DiagnosticsService.clearCache(cacheRow.modelData.scope);
                             }

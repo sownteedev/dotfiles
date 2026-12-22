@@ -131,6 +131,14 @@ class AccountWindow(QMainWindow):
         heading.addWidget(text_label("SOWNTEESHELL CONNECT", "eyebrow"))
         heading.addWidget(text_label("Connect " + provider, "title"))
         header.addLayout(heading, 1)
+        minimize = QPushButton("\N{MINUS SIGN}")
+        minimize.setObjectName("minimizeButton")
+        minimize.setAccessibleName("Minimize")
+        minimize.setToolTip("Minimize")
+        minimize.setFixedSize(40, 40)
+        minimize.setCursor(Qt.CursorShape.PointingHandCursor)
+        minimize.clicked.connect(self.showMinimized)
+        header.addWidget(minimize, 0, Qt.AlignmentFlag.AlignVCenter)
         layout.addLayout(header)
         layout.addWidget(text_label(
             "Sign in on the official website. Complete any security checks yourself.", "intro"
@@ -264,6 +272,7 @@ class AccountWindow(QMainWindow):
             QPushButton:hover {{ background: {colors['primary_container']}; color: {colors['on_primary_container']}; }}
             QPushButton:pressed {{ background: {colors['outline_variant']}; }}
             QPushButton:focus {{ border-color: {colors['primary']}; }}
+            QPushButton#minimizeButton {{ border-radius: 20px; padding: 0; font-size: 20px; }}
             QPushButton#cancelButton {{ background: transparent; color: {colors['on_surface_variant']}; }}
             QPushButton#cancelButton:hover, QPushButton#cancelButton:pressed {{ background: {colors['surface_container_high']}; color: {colors['on_surface']}; }}
             QPushButton#primaryButton {{ background: {colors['primary']}; color: {colors['on_primary']}; }}

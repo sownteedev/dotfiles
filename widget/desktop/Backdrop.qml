@@ -15,7 +15,7 @@ Scope {
 
                 allowVideoFade: false
                 decodeAtScreenSize: true
-                overlayColor: ThemeService.themeFileValid ? Config.alpha(Config.md3.background, 0.62) : "transparent"
+                overlayColor: "transparent"
                 screen: modelData
                 useNativeCache: false
                 wallpaperPath: BackdropService.ready ? BackdropService.activeBackdrop : ""

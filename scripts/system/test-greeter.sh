@@ -13,7 +13,7 @@ test_cache="$(mktemp -d /tmp/sownteeshell-greeter-test.XXXXXX)"
 exec env -u GREETD_SOCK \
     SOWNTEE_GREETER_PAM_TEST=1 \
     GREETD_DEFAULT_USER="$(id -un)" \
-    GREETD_SESSION_NAME=Niri \
+    GREETD_SESSION_NAME=Umbriel \
     GREETD_THEME_PATH=/var/lib/sownteeshell/greeter/colors.json \
     GREETD_BACKGROUND_PATH=/var/lib/sownteeshell/greeter/background.json \
     GREETD_PROFILE_PATH=/var/lib/sownteeshell/greeter/profile.json \

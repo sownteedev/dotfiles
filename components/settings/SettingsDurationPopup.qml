@@ -99,9 +99,9 @@ Item {
         Rectangle {
             id: popupCard
 
-            border.color: Config.alpha(Config.md3.outline, 0.18)
+            border.color: Config.appPopupOutline
             border.width: 1
-            color: Config.md3.surface_container
+            color: Config.appPopupSurface
             height: Math.min(root.preferredHeight, root.maxPopupHeight)
             radius: 16
             width: Math.min(root.popupWidth, root.width - root.rightMargin - 12)

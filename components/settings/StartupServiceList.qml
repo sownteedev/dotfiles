@@ -24,61 +24,74 @@ ColumnLayout {
     Layout.minimumHeight: 0
     Layout.minimumWidth: 0
     Layout.preferredHeight: 1
-    spacing: Md3.spacing.xxs
+    spacing: 10
 
     SettingsLabelBlock {
         Layout.fillWidth: true
+        Layout.leftMargin: 4
+        Layout.rightMargin: 4
         emphasized: true
         headline: root.title
         headlineColor: root.accentColor
-        headlineSize: Md3.typeScale.titleMedium.size + 2
+        headlineSize: 15
         supportingText: root.compact ? "" : root.note
+        visible: root.title !== "" || (!root.compact && root.note !== "")
     }
-    Rectangle {
+    Item {
         Layout.fillHeight: true
         Layout.fillWidth: true
         Layout.minimumHeight: 0
         Layout.preferredHeight: 1
         clip: true
-        color: Config.md3.surface_container_low
-        radius: Md3.shape.large
 
         ListView {
             id: list
 
             anchors.fill: parent
-            anchors.margins: Md3.spacing.xxs
+            bottomMargin: 12
             boundsBehavior: Flickable.StopAtBounds
             clip: true
             flickableDirection: Flickable.VerticalFlick
             interactive: true
             reuseItems: true
-            spacing: Md3.spacing.sm
+            spacing: 3
 
-            ScrollBar.vertical: ScrollBar {
+            ScrollBar.vertical: SlimScrollBar {
                 id: scrollBar
 
-                policy: list.contentHeight > list.height ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff
+                accentColor: root.accentColor
             }
             delegate: StartupServiceRow {
                 id: serviceRow
 
+                required property int index
+
+                firstInGroup: index === 0
                 height: 68
                 kind: root.kind
-                width: Math.max(0, list.width - scrollBar.width - Md3.spacing.xxs)
+                lastInGroup: index === list.count - 1
+                width: Math.max(0, list.width - (scrollBar.visible ? scrollBar.width + 6 : 0))
 
                 onActionRequested: action => root.actionRequested(serviceRow.modelData.name, action)
                 onToggleRequested: enabled => root.toggleRequested(serviceRow.modelData.path, enabled)
             }
         }
-        SettingsEmptyState {
-            accentColor: root.accentColor
-            anchors.centerIn: parent
-            height: implicitHeight
-            scale: Math.min(1, parent.height / implicitHeight)
-            text: root.emptyText
+        Rectangle {
+            anchors.fill: parent
+            border.color: Config.alpha(Config.md3.outline_variant, Config.lightTheme ? 0.34 : 0.20)
+            border.width: 1
+            color: Config.md3.surface_container_low
+            radius: 18
             visible: list.count === 0
-            width: parent.width
+
+            SettingsEmptyState {
+                accentColor: root.accentColor
+                anchors.centerIn: parent
+                height: implicitHeight
+                scale: Math.min(1, parent.height / Math.max(1, implicitHeight))
+                text: root.emptyText
+                width: parent.width
+            }
         }
     }
 }

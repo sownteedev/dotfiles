@@ -7,7 +7,7 @@ Item {
 
     required property string defaultUser
     readonly property bool isActualError: GreeterSession.hasError
-    readonly property bool sessionPickerOpen: sessionMenu.visible
+    readonly property bool sessionPickerOpen: false
 
     signal inputActivity
 
@@ -23,14 +23,6 @@ Item {
             userField.forceActiveFocus();
         else
             secretField.forceActiveFocus();
-    }
-    function openSessionPicker(sourceItem) {
-        if (GreeterSession.sessions.length <= 1)
-            return;
-        sessionMenu.parent = sourceItem;
-        sessionMenu.x = Math.round((sourceItem.width - sessionMenu.width) / 2);
-        sessionMenu.y = -sessionMenu.height - 6;
-        sessionMenu.open();
     }
     function submit() {
         if (GreeterSession.working || GreeterSession.checkingLockout || secretField.text.length === 0)
@@ -72,10 +64,13 @@ Item {
                 root.clearSecret();
                 GreeterSession.cancel();
                 event.accepted = true;
-            } else if (event.key === Qt.Key_Menu) {
-                root.openSessionPicker(profileAvatar);
-                event.accepted = true;
             } else if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
+                event.accepted = true;
+            }
+        }
+        Keys.onReleased: event => {
+            if (!event.isAutoRepeat && event.key === Qt.Key_Alt && GreeterSession.sessions.length > 1) {
+                GreeterSession.cycleSession();
                 event.accepted = true;
             }
         }
@@ -191,14 +186,11 @@ Item {
                 spacing: 24
 
                 TapHandler {
-                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                    acceptedButtons: Qt.LeftButton
 
                     onTapped: (eventPoint, button) => {
                         root.inputActivity();
-                        if (button === Qt.RightButton)
-                            root.openSessionPicker(profileAvatar);
-                        else
-                            root.focusInput();
+                        root.focusInput();
                     }
                 }
                 GreeterAvatar {
@@ -237,6 +229,79 @@ Item {
                         text: "@" + GreeterSession.hostName
                         visible: GreeterSession.hostName !== ""
                     }
+                    Item {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 18
+
+                        Rectangle {
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            color: GreeterTheme.withAlpha(GreeterTheme.outlineVariant, 0.42)
+                            height: 1
+                        }
+                        Rectangle {
+                            anchors.left: parent.left
+                            anchors.verticalCenter: parent.verticalCenter
+                            color: GreeterTheme.withAlpha(GreeterTheme.primary, 0.82)
+                            height: 2
+                            radius: 1
+                            width: Math.min(48, parent.width * 0.18)
+                        }
+                        Rectangle {
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            color: GreeterTheme.withAlpha(GreeterTheme.primary, 0.82)
+                            height: 2
+                            radius: 1
+                            width: Math.min(48, parent.width * 0.18)
+                        }
+                        Text {
+                            anchors.left: parent.left
+                            anchors.leftMargin: Math.min(36, parent.width * 0.14)
+                            anchors.verticalCenter: parent.verticalCenter
+                            color: GreeterTheme.primary
+                            font.family: "Inter Display"
+                            font.pixelSize: 13
+                            text: "❧"
+                        }
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            anchors.verticalCenter: parent.verticalCenter
+                            color: GreeterTheme.primary
+                            font.family: "Inter Display"
+                            font.pixelSize: 12
+                            text: "✿"
+                        }
+                        Text {
+                            anchors.right: parent.right
+                            anchors.rightMargin: Math.min(36, parent.width * 0.14)
+                            anchors.verticalCenter: parent.verticalCenter
+                            color: GreeterTheme.primary
+                            font.family: "Inter Display"
+                            font.pixelSize: 13
+                            text: "❧"
+                        }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+
+                        Text {
+                            color: GreeterTheme.surfaceVariantText
+                            elide: Text.ElideRight
+                            font.family: "Inter Variable"
+                            font.pixelSize: 13
+                            font.weight: Font.Medium
+                            text: GreeterSession.sessionLabel
+                        }
+                        Text {
+                            color: GreeterTheme.outline
+                            font.family: "Inter Variable"
+                            font.pixelSize: 12
+                            text: "· " + String(GreeterSession.selectedSession.desktop || "wayland")
+                        }
+                    }
                 }
             }
 
@@ -263,6 +328,12 @@ Item {
                     radius: 14
                 }
 
+                Keys.onReleased: event => {
+                    if (!event.isAutoRepeat && event.key === Qt.Key_Alt && GreeterSession.sessions.length > 1) {
+                        GreeterSession.cycleSession();
+                        event.accepted = true;
+                    }
+                }
                 onAccepted: secretField.forceActiveFocus()
                 onTextEdited: root.inputActivity()
             }
@@ -302,83 +373,6 @@ Item {
                     }
                 }
             }
-        }
-        Popup {
-            id: sessionMenu
-
-            padding: 6
-            width: 180
-
-            background: Rectangle {
-                border.color: GreeterTheme.withAlpha(GreeterTheme.outlineVariant, 0.5)
-                border.width: 1
-                color: GreeterTheme.withAlpha(GreeterTheme.surfaceContainerHigh, 0.96)
-                radius: 14
-            }
-            contentItem: Column {
-                spacing: 2
-
-                Repeater {
-                    model: GreeterSession.sessions
-
-                    Rectangle {
-                        id: sessionItem
-
-                        required property int index
-                        required property var modelData
-                        readonly property bool selected: index === GreeterSession.selectedSessionIndex
-
-                        color: selected ? GreeterTheme.withAlpha(GreeterTheme.primary, 0.18) : itemMouse.containsMouse ? GreeterTheme.withAlpha(GreeterTheme.onSurface, 0.08) : "transparent"
-                        height: 34
-                        radius: 8
-                        width: parent.width
-
-                        RowLayout {
-                            anchors.fill: parent
-                            anchors.leftMargin: 10
-                            anchors.rightMargin: 10
-                            spacing: 8
-
-                            Text {
-                                color: sessionItem.selected ? GreeterTheme.primary : GreeterTheme.surfaceVariantText
-                                font.family: "Symbols Nerd Font"
-                                font.pixelSize: 14
-                                text: "󰍹"
-                            }
-                            Text {
-                                Layout.fillWidth: true
-                                color: sessionItem.selected ? GreeterTheme.primary : GreeterTheme.surfaceText
-                                elide: Text.ElideRight
-                                font.family: "Inter Variable"
-                                font.pixelSize: 12
-                                font.weight: sessionItem.selected ? Font.Bold : Font.Medium
-                                text: sessionItem.modelData.name
-                            }
-                            Text {
-                                color: GreeterTheme.primary
-                                font.family: "Symbols Nerd Font"
-                                font.pixelSize: 13
-                                text: "󰄬"
-                                visible: sessionItem.selected
-                            }
-                        }
-                        MouseArea {
-                            id: itemMouse
-
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            hoverEnabled: true
-
-                            onClicked: {
-                                GreeterSession.selectSession(sessionItem.index);
-                                sessionMenu.close();
-                            }
-                        }
-                    }
-                }
-            }
-
-            onClosed: root.focusInput()
         }
     }
 }

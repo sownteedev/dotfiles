@@ -1,7 +1,7 @@
 pragma Singleton
-import QtPositioning
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import "../../"
 import ".."
 
@@ -64,13 +64,9 @@ QtObject {
         onTriggered: {
             if (!root.detectingLocation)
                 return;
-            if (!root.locationDetector.valid) {
-                root.failLocationDetection(qsTr("Location provider is unavailable"));
-                return;
-            }
             root.locationDetectionStatus = qsTr("Finding your location…");
             root.locationDetectionTimeout.restart();
-            root.locationDetector.update(15000);
+            root.locationDetector.running = true;
         }
     }
     property bool locationDetectionError: false
@@ -81,21 +77,37 @@ QtObject {
 
         onTriggered: root.failLocationDetection(qsTr("Location request timed out"))
     }
-    property PositionSource locationDetector: PositionSource {
+    property Process locationDetector: Process {
         id: locationDetector
 
-        name: "geoclue2"
-        preferredPositioningMethods: PositionSource.NonSatellitePositioningMethods
+        command: ["quickshell", "-p", Config.sownteeshellDir + "/service/productivity/WeatherLocationDetector.qml", "--no-color", "--log-rules", "qml.debug=true"]
+        environment: ({
+                "QT_QPA_PLATFORM": "offscreen",
+                "XDG_CACHE_HOME": Config.cacheRoot + "/location",
+                "XDG_DATA_HOME": (Quickshell.env("XDG_DATA_HOME") || Config.homeDir + "/.local/share") + "/sownteeshell/location"
+            })
 
-        onPositionChanged: root.acceptDetectedPosition(position)
-        onSourceErrorChanged: {
-            if (root.detectingLocation && sourceError !== PositionSource.NoError)
-                root.failLocationDetection(root.locationErrorText(sourceError));
+        stdout: SplitParser {
+            onRead: line => {
+                var marker = "SOWNTEESHELL_LOCATION:";
+                var offset = line.indexOf(marker);
+                if (!root.detectingLocation || offset < 0)
+                    return;
+                try {
+                    var result = JSON.parse(line.slice(offset + marker.length));
+                    if (result.error)
+                        root.failLocationDetection(root.locationErrorText(result.error));
+                    else
+                        root.acceptDetectedPosition(result);
+                } catch (error) {
+                    root.failLocationDetection(qsTr("Could not determine your location"));
+                }
+            }
         }
 
-        PluginParameter {
-            name: "desktopId"
-            value: "org.quickshell"
+        onExited: {
+            if (root.detectingLocation)
+                root.failLocationDetection(qsTr("Location provider is unavailable"));
         }
     }
     property CoreRequest locationRequest: CoreRequest {
@@ -156,13 +168,13 @@ QtObject {
         if (!detectingLocation || !position)
             return;
 
-        var detectedLatitude = Number(position.coordinate.latitude);
-        var detectedLongitude = Number(position.coordinate.longitude);
+        var detectedLatitude = Number(position.latitude);
+        var detectedLongitude = Number(position.longitude);
         if (!isFinite(detectedLatitude) || !isFinite(detectedLongitude) || detectedLatitude < -90 || detectedLatitude > 90 || detectedLongitude < -180 || detectedLongitude > 180)
             return;
 
         detectingLocation = false;
-        locationDetector.stop();
+        locationDetector.running = false;
         locationDetectionDelay.stop();
         locationDetectionTimeout.stop();
         locationDetectionError = false;
@@ -297,7 +309,7 @@ QtObject {
     }
     function cancelLocationDetection() {
         detectingLocation = false;
-        locationDetector.stop();
+        locationDetector.running = false;
         locationDetectionDelay.stop();
         locationDetectionTimeout.stop();
         locationDetectionError = false;
@@ -308,7 +320,7 @@ QtObject {
         return days[new Date(timestamp * 1000).getDay()];
     }
     function detectLocation() {
-        if (detectingLocation)
+        if (detectingLocation || locationDetector.running)
             return;
 
         detectingLocation = true;
@@ -319,7 +331,7 @@ QtObject {
     }
     function failLocationDetection(message) {
         detectingLocation = false;
-        locationDetector.stop();
+        locationDetector.running = false;
         locationDetectionDelay.stop();
         locationDetectionTimeout.stop();
         locationDetectionError = true;
@@ -382,11 +394,11 @@ QtObject {
         return hour < 12 ? hour + "AM" : (hour - 12) + "PM";
     }
     function locationErrorText(sourceError) {
-        if (sourceError === PositionSource.AccessError)
+        if (sourceError === "access")
             return qsTr("Location permission was denied");
-        if (sourceError === PositionSource.ClosedError)
+        if (sourceError === "closed")
             return qsTr("Location service is unavailable or disabled");
-        if (sourceError === PositionSource.UpdateTimeoutError)
+        if (sourceError === "timeout")
             return qsTr("Location request timed out");
         return qsTr("Could not determine your location");
     }

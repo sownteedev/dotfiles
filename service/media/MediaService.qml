@@ -46,7 +46,24 @@ QtObject {
         }
         return selected;
     }
+    readonly property bool anyPlaying: {
+        var available = Mpris.players ? Mpris.players.values : [];
+        for (var index = 0; index < available.length; ++index) {
+            if (available[index] && available[index].playbackState === MprisPlaybackState.Playing)
+                return true;
+        }
+        return false;
+    }
     readonly property string artist: activePlayer ? (activePlayer.trackArtist || activePlayer.trackAlbumArtist || activePlayer.identity || "Unknown artist") : ""
+    readonly property bool displayPlaybackActive: {
+        var available = Mpris.players ? Mpris.players.values : [];
+        for (var index = 0; index < available.length; ++index) {
+            var player = available[index];
+            if (player && player.playbackState === MprisPlaybackState.Playing && !root.isAudioOnlyPlayer(player))
+                return true;
+        }
+        return false;
+    }
     readonly property int playerCount: players ? players.length : 0
     readonly property var players: {
         var all = Mpris.players ? Mpris.players.values : [];
@@ -83,6 +100,18 @@ QtObject {
     property string preferredPlayerName: ""
     readonly property string title: activePlayer ? (activePlayer.trackTitle || activePlayer.identity || "Unknown title") : ""
 
+    function isAudioOnlyPlayer(player) {
+        if (!player)
+            return false;
+
+        var identity = [player.desktopEntry || "", player.identity || "", player.dbusName || ""].join(" ").toLowerCase();
+        if (/(^|[.\s_-])(spotify|spotifyd|ncspot|rhythmbox|strawberry|clementine|audacious|elisa|lollypop|quodlibet)($|[.\s_-])/.test(identity))
+            return true;
+
+        var metadata = player.metadata || {};
+        var url = String(metadata["xesam:url"] || "").toLowerCase().split(/[?#]/)[0];
+        return url.startsWith("spotify:") || /\.(mp3|flac|wav|wave|aac|m4a|m4b|opus|oga|aiff|aif|wma)$/.test(url);
+    }
     function isSelected(player) {
         return !!player && player === activePlayer;
     }

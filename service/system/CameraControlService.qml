@@ -1,7 +1,7 @@
 pragma Singleton
 import QtQuick
-import Quickshell.Io
 import "../../"
+import ".."
 
 QtObject {
     id: root
@@ -9,53 +9,9 @@ QtObject {
     property string activeAction: ""
     property bool busy: false
     property var controlNames: []
-    property Process controlProcess: Process {
-        id: controlProcess
-
-        stderr: StdioCollector {
-            id: controlError
-        }
-        stdout: StdioCollector {
-            id: controlOutput
-        }
-
-        onExited: (exitCode, exitStatus) => {
-            var completedAction = root.activeAction;
-            var response = null;
-            try {
-                response = JSON.parse(controlOutput.text.trim());
-            } catch (error) {
-                response = null;
-            }
-            var success = exitCode === 0 && response && response.ok === true;
-            var message = response && response.message ? String(response.message) : success ? "" : controlError.text.trim() || qsTr("Camera control operation failed");
-            root.statusMessage = root.activeAction === "set" && success ? "" : message;
-            root.statusSuccess = success;
-            if (success) {
-                root.device = String(response.device || root.device);
-                root.updateControls(response.controls || []);
-                root.saved = response.saved === true;
-            }
-            root.busy = false;
-            root.activeAction = "";
-            root.operationFinished(success, message);
-            if (root.defaultCompareRestorePending && completedAction === "reset") {
-                root.defaultCompareRestorePending = false;
-                Qt.callLater(function () {
-                    root.invoke("set-values", [JSON.stringify(root.defaultCompareSnapshot)]);
-                    root.defaultCompareSnapshot = {};
-                });
-            }
-            if (root.pendingSetName !== "") {
-                var pendingName = root.pendingSetName;
-                var pendingValue = root.pendingSetValue;
-                root.pendingSetName = "";
-                root.pendingSetValue = "";
-                Qt.callLater(function () {
-                    root.invoke("set", [pendingName, pendingValue]);
-                });
-            }
-        }
+    property CoreRequest controlRequest: CoreRequest {
+        onFailed: message => root.completeOperation(null, message)
+        onSucceeded: response => root.completeOperation(response, "")
     }
     property var controls: []
     property bool defaultCompareActive: false
@@ -92,6 +48,37 @@ QtObject {
         defaultCompareRestorePending = false;
         invoke("reset", []);
     }
+    function completeOperation(response, errorMessage) {
+        var completedAction = root.activeAction;
+        var success = response && response.ok === true;
+        var message = response && response.message ? String(response.message) : success ? "" : errorMessage || qsTr("Camera control operation failed");
+        root.statusMessage = root.activeAction === "set" && success ? "" : message;
+        root.statusSuccess = success;
+        if (success) {
+            root.device = String(response.device || root.device);
+            root.updateControls(response.controls || []);
+            root.saved = response.saved === true;
+        }
+        root.busy = false;
+        root.activeAction = "";
+        root.operationFinished(success, message);
+        if (root.defaultCompareRestorePending && completedAction === "reset") {
+            root.defaultCompareRestorePending = false;
+            Qt.callLater(function () {
+                root.invoke("set-values", [JSON.stringify(root.defaultCompareSnapshot)]);
+                root.defaultCompareSnapshot = {};
+            });
+        }
+        if (root.pendingSetName !== "") {
+            var pendingName = root.pendingSetName;
+            var pendingValue = root.pendingSetValue;
+            root.pendingSetName = "";
+            root.pendingSetValue = "";
+            Qt.callLater(function () {
+                root.invoke("set", [pendingName, pendingValue]);
+            });
+        }
+    }
     function endDefaultComparison() {
         if (!defaultCompareActive)
             return;
@@ -110,17 +97,23 @@ QtObject {
         if (busy || device === "")
             return;
 
-        var command = ["python3", Config.sownteeshellDir + "/backend/python/camera/v4l2_controls.py", action, device];
-        if (commandArguments)
-            command = command.concat(commandArguments);
-        controlProcess.command = command;
+        var payload = {
+            "action": action,
+            "device": device
+        };
+        if (action === "set") {
+            payload.name = commandArguments[0];
+            payload.value = commandArguments[1];
+        } else if (action === "set-values") {
+            payload.values = JSON.parse(commandArguments[0]);
+        }
         activeAction = action;
         if (action !== "set") {
             statusMessage = action === "list" ? qsTr("Reading camera controls…") : qsTr("Updating camera controls…");
             statusSuccess = true;
         }
         busy = true;
-        controlProcess.running = true;
+        controlRequest.start("camera.controls", payload, 60000);
     }
     function load(nextDevice) {
         var normalized = normalizeDevice(nextDevice);

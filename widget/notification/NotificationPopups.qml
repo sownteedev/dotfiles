@@ -139,7 +139,7 @@ PanelWindow {
     function enqueueNotification(notification, alreadyRetained) {
         if (!notification)
             return false;
-        if (popupsSuppressed || isManagedScreenshotNotification(notification) || appMatchesList(notification.appName, Config.notificationBlockedApps)) {
+        if (popupsSuppressed || appMatchesList(notification.appName, Config.notificationBlockedApps)) {
             if (alreadyRetained)
                 NotificationHistory.releasePopup(notification.id, notification);
             return false;
@@ -225,11 +225,6 @@ PanelWindow {
             }
             trimPopupStack();
         }
-    }
-    function isManagedScreenshotNotification(notification) {
-        var matchingSummary = String(notification.summary || "").toLowerCase().indexOf("screenshot captured") !== -1;
-        var recentCapture = CaptureService.screenshotCapturedAt > 0 && Date.now() - CaptureService.screenshotCapturedAt < 10000;
-        return matchingSummary && (CaptureService.screenshotBusy || recentCapture);
     }
     function notificationTimeout(notification) {
         if (notification && notification.expireTimeout > 0)

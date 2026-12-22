@@ -10,6 +10,11 @@ QtObject {
 
     property double lastRecordingToggleAt: 0
     property string latestRecordingPath: ""
+    property Timer previewExpiry: Timer {
+        interval: 30000
+
+        onTriggered: root.releaseTemporaryScreenshot()
+    }
     property Process recorder: Process {
         stderr: StdioCollector {
             id: recorderError
@@ -98,7 +103,7 @@ QtObject {
     readonly property bool recordingMicrophoneQueryBusy: recordingMicrophoneQuery.running
     property bool recordingOutputPending: false
     property Process recordingOutputQuery: Process {
-        command: ["niri", "msg", "-j", "focused-output"]
+        command: ["umbriel", "outputs", "--json"]
 
         stdout: StdioCollector {
             onStreamFinished: {
@@ -200,55 +205,12 @@ QtObject {
     }
     property string reverseImageSearchStatus: ""
     property bool reverseImageSearchStatusIsError: false
-    property bool screenshotBusy: false
-    property string screenshotCaptureScreenName: ""
-    property int screenshotCaptureSession: 0
     property double screenshotCapturedAt: 0
-    readonly property string screenshotDir: Config.captureScreenshotDir
+    property string screenshotDir: ""
     property string screenshotEditorScreenName: ""
     property int screenshotEditorSession: 0
     property bool screenshotEditorVisible: false
-    property Timer screenshotLaunchDelay: Timer {
-        interval: 120
-        repeat: false
-
-        onTriggered: Quickshell.execDetached(["niri", "msg", "action", "screenshot"])
-    }
     property string screenshotPath: ""
-    property Process screenshotPrepareProcess: Process {
-        stderr: StdioCollector {
-            id: screenshotPrepareError
-        }
-
-        onExited: (exitCode, exitStatus) => {
-            var session = root.screenshotPrepareSession;
-            var sourcePath = root.screenshotPrepareSourcePath;
-            var targetPath = root.screenshotPrepareTargetPath;
-            root.screenshotPrepareSession = -1;
-            root.screenshotPrepareSourcePath = "";
-            root.screenshotPrepareTargetPath = "";
-            if (session !== root.screenshotCaptureSession) {
-                if (targetPath !== "")
-                    Quickshell.execDetached(["rm", "-f", "--", targetPath]);
-                return;
-            }
-
-            if (exitCode === 0 && targetPath !== "") {
-                if (sourcePath !== targetPath)
-                    Quickshell.execDetached(["rm", "-f", "--", sourcePath]);
-                root.finalizeScreenshotCapture(targetPath);
-                return;
-            }
-
-            if (targetPath !== "")
-                Quickshell.execDetached(["rm", "-f", "--", targetPath]);
-            console.warn("[Capture] Screenshot conversion failed:", screenshotPrepareError.text.trim() || "exit code " + exitCode);
-            root.finalizeScreenshotCapture(sourcePath);
-        }
-    }
-    property int screenshotPrepareSession: -1
-    property string screenshotPrepareSourcePath: ""
-    property string screenshotPrepareTargetPath: ""
     readonly property bool screenshotQrBusy: screenshotQrRequest.active
     property var screenshotQrCodes: []
     property string screenshotQrPath: ""
@@ -264,42 +226,31 @@ QtObject {
 
         onTriggered: root.screenshotQrRequest.cancel()
     }
-    property double screenshotStartedAt: 0
-    property Timer screenshotWatchdog: Timer {
-        interval: 61500
-        repeat: false
-
-        onTriggered: {
-            if (!root.screenshotBusy)
+    property string screenshotRequest: ""
+    property Process screenshotSelector: Process {
+        onExited: exitCode => {
+            if (!root.screenshotRequest || root.screenshotRequest !== command[2])
                 return;
-            root.screenshotBusy = false;
-            root.screenshotWatcher.running = false;
-            console.warn("[Capture] Screenshot watcher timed out");
-        }
-    }
-    property Process screenshotWatcher: Process {
-        stdout: StdioCollector {
-            onStreamFinished: {
-                var lines = text.trim().split("\n");
-                var result = lines.length > 0 ? lines[lines.length - 1].trim() : "";
-                var separator = result.indexOf("\t");
-                if (separator < 0)
-                    return;
-                var session = parseInt(result.substring(0, separator), 10);
-                if (session !== root.screenshotCaptureSession || !root.screenshotBusy)
-                    return;
-
-                var path = result.substring(separator + 1).trim();
-                root.screenshotWatchdog.stop();
-                if (!path || path === "__NO_MATCH__") {
-                    root.screenshotBusy = false;
-                    return;
-                }
-                root.prepareScreenshotCapture(path);
+            if (exitCode === 69 && !StateManager.sessionLocked && !root.screenshotEditorVisible) {
+                console.warn("[Capture] Umbriel region client unavailable; using --pipe");
+                root.startPipedScreenshot();
+                return;
             }
+            root.screenshotRequest = "";
+            if (exitCode !== 0)
+                console.warn("[Capture] Region capture failed with code:", exitCode);
         }
     }
     property bool selectingRegion: false
+    property Connections sessionConnections: Connections {
+        function onSessionLockedChanged() {
+            if (StateManager.sessionLocked)
+                root.cancelScreenshot();
+        }
+
+        target: StateManager
+    }
+    property string temporaryScreenshot: ""
 
     function beginRegionSelection() {
         if (!selectingRegion)
@@ -307,20 +258,16 @@ QtObject {
         regionSelector.running = false;
         regionSelector.running = true;
     }
-    function beginScreenshotCapture() {
-        screenshotWatcher.running = false;
-        var watcherCommand = "path=$(inotifywait -q -t 60 -e close_write,moved_to --include '(^|/)Screenshot from .*\\.(png|jpg|jpeg)$' --format '%w%f' \"$3\") || { printf '%s\\t__NO_MATCH__\\n' \"$1\"; exit 0; }; " + "modified=$(stat -c %Y -- \"$path\" 2>/dev/null || printf 0); " + "if [ \"$modified\" -lt \"$2\" ]; then printf '%s\\t__NO_MATCH__\\n' \"$1\"; exit 0; fi; " + "printf '%s\\t%s\\n' \"$1\" \"$path\"";
-        screenshotWatcher.command = ["sh", "-c", watcherCommand, "screenshot-watch", String(screenshotCaptureSession), String(Math.floor(screenshotStartedAt / 1000)), screenshotDir];
-        screenshotWatcher.running = true;
-        screenshotWatchdog.restart();
-        screenshotLaunchDelay.restart();
-    }
     function cancelRecordingStart() {
         recordingCountdownTimer.stop();
         recordingCountdownRemaining = 0;
         recordingOutputPending = false;
         recordingTarget = "";
         recordingTargetMode = "";
+    }
+    function cancelScreenshot() {
+        screenshotRequest = "";
+        screenshotSelector.running = false;
     }
     function clearReverseImageSearchStatus() {
         reverseImageSearchStatus = "";
@@ -361,6 +308,7 @@ QtObject {
     }
     function dismissScreenshotEditor() {
         screenshotEditorVisible = false;
+        releaseTemporaryScreenshot();
     }
     function editedScreenshotPath() {
         if (!screenshotPath)
@@ -390,24 +338,12 @@ QtObject {
         console.warn("[Capture]", detail);
         Quickshell.execDetached(["notify-send", "-a", "Screen Recording", "-u", "normal", "-h", "boolean:transient:true", qsTr("Recording failed"), detail]);
     }
-    function finalizeScreenshotCapture(path) {
-        screenshotBusy = false;
-        if (!path)
-            return;
-
-        screenshotPath = path;
-        screenshotCapturedAt = Date.now();
-        var action = String(Config.captureScreenshotAction || "notification");
-        if (action === "editor")
-            openScreenshotEditor(screenshotCaptureScreenName);
-        else if (action === "copy")
-            copyScreenshot(path);
-    }
     function finishScreenshotEditing(path) {
         if (!path)
             return;
         screenshotPath = path;
         screenshotEditorVisible = false;
+        releaseTemporaryScreenshot();
         if (Config.captureAutoCopyScreenshot) {
             copyScreenshot(path);
             Quickshell.execDetached(["notify-send", "-a", "Screenshot", "-i", path, "-h", "boolean:transient:true", "Copied to Clipboard", "The edited screenshot has been saved to your clipboard"]);
@@ -435,12 +371,17 @@ QtObject {
         recordingSavedVisible = false;
     }
     function openScreenshot() {
+        if (temporaryScreenshot !== "") {
+            openScreenshotEditor();
+            return;
+        }
         if (screenshotPath)
             Quickshell.execDetached(DefaultAppsService.imageViewerCommand(screenshotPath));
     }
     function openScreenshotEditor(screenName) {
-        if (!screenshotPath)
+        if (!screenshotPath || screenshotEditorVisible || StateManager.sessionLocked)
             return;
+        previewExpiry.stop();
         clearReverseImageSearchStatus();
         var targetScreen = screenName || WorkspaceService.focusedOutputName || "";
         if (targetScreen === "" && Quickshell.screens.length > 0)
@@ -462,6 +403,13 @@ QtObject {
     function parseOutputName(text) {
         try {
             var output = JSON.parse(text.trim());
+            if (Array.isArray(output)) {
+                for (var index = 0; index < output.length; index++) {
+                    if (output[index].focused && output[index].enabled !== false)
+                        return String(output[index].name || "");
+                }
+                return "";
+            }
             return output && output.name ? String(output.name) : "";
         } catch (error) {
             return "";
@@ -509,37 +457,45 @@ QtObject {
         else
             startPreparedRecording();
     }
-    function prepareScreenshotCapture(path) {
-        var format = configuredScreenshotFormat();
-        if (format === "png") {
-            finalizeScreenshotCapture(path);
-            return;
+    function receiveScreenshot(request, image, directory, saved, copy) {
+        if (!request || request !== screenshotRequest || StateManager.sessionLocked || screenshotEditorVisible)
+            return false;
+        screenshotRequest = "";
+        const runtime = Quickshell.env("XDG_RUNTIME_DIR") + "/sownteeshell/";
+        if (!image.startsWith("/") || !directory.startsWith("/") || (!saved && (!image.startsWith(runtime) || !/^\.capture-[a-zA-Z0-9]{8}\.png$/.test(image.slice(runtime.length)))))
+            return false;
+        releaseTemporaryScreenshot();
+        screenshotDir = directory;
+        screenshotPath = image;
+        screenshotCapturedAt = Date.now();
+        if (!saved) {
+            temporaryScreenshot = image;
+            previewExpiry.restart();
         }
-
-        var dot = path.lastIndexOf(".");
-        var slash = path.lastIndexOf("/");
-        var base = dot > slash ? path.substring(0, dot) : path;
-        var target = base + (format === "jpeg" ? ".jpg" : ".webp");
-        var quality = Math.max(1, Math.min(100, Math.round(Number(Config.captureScreenshotQuality) || 90)));
-        var command = ["nice", "-n", "10", "magick", "-limit", "thread", "2", "-limit", "memory", "256MiB", "-limit", "map", "512MiB", path + "[0]", "-strip", "-quality", String(quality)];
-        if (format === "webp")
-            command = command.concat(["-define", "webp:method=4"]);
-        command.push(target);
-        screenshotPrepareSourcePath = path;
-        screenshotPrepareTargetPath = target;
-        screenshotPrepareSession = screenshotCaptureSession;
-        screenshotPrepareProcess.command = command;
-        screenshotPrepareProcess.running = true;
+        if (copy)
+            copyScreenshot(image);
+        const action = Config.captureScreenshotAction;
+        if (action === "editor")
+            openScreenshotEditor();
+        else if (action === "notification") {
+            scanScreenshotQr(screenshotPath);
+            Quickshell.execDetached(["notify-send", "-a", "Screenshot", "-i", screenshotPath, "-h", "boolean:transient:true", "Screenshot captured", screenshotPath]);
+        }
+        return true;
     }
     function refreshRecordingMicrophones() {
         if (!recordingMicrophoneQuery.running)
             recordingMicrophoneQuery.running = true;
     }
-    function replaceScreenshotForEditing(path) {
-        if (!path)
+    function releaseTemporaryScreenshot() {
+        if (!temporaryScreenshot || screenshotEditorVisible)
             return;
-        screenshotPath = path;
-        screenshotEditorSession++;
+        previewExpiry.stop();
+        screenshotQrRequest.cancel();
+        if (screenshotPath === temporaryScreenshot)
+            screenshotPath = "";
+        Quickshell.execDetached(["rm", "-f", "--", temporaryScreenshot]);
+        temporaryScreenshot = "";
     }
     function scanScreenshotQr(path) {
         screenshotQrRequest.cancel();
@@ -552,22 +508,15 @@ QtObject {
         }, 10000);
     }
     function screenshot() {
-        // Niri does not emit a cancellation event for its screenshot overlay.
-        // A second shortcut press therefore replaces any stale one-shot watcher.
-        screenshotCaptureSession += 1;
-        if (screenshotBusy) {
-            screenshotLaunchDelay.stop();
-            screenshotWatcher.running = false;
+        if (StateManager.sessionLocked || screenshotEditorVisible || screenshotSelector.running || selectingRegion || regionSelector.running)
+            return;
+        if (["silent", "copy", "save"].includes(Config.captureScreenshotAction)) {
+            Quickshell.execDetached(["umbriel", "msg", "screenshot-region"]);
+            return;
         }
-        if (screenshotPrepareProcess.running)
-            screenshotPrepareProcess.running = false;
-
-        screenshotBusy = true;
-        screenshotCaptureScreenName = WorkspaceService.focusedOutputName || "";
-        screenshotStartedAt = Date.now();
-        screenshotPath = "";
-        screenshotCapturedAt = 0;
-        beginScreenshotCapture();
+        screenshotRequest = Date.now().toString(36) + Math.random().toString(36).slice(2);
+        screenshotSelector.command = ["bash", Config.sownteeshellDir + "/scripts/capture/capture-region.sh", screenshotRequest];
+        screenshotSelector.running = true;
     }
     function screenshotMimeType(path) {
         var lowerPath = String(path || "").toLowerCase();
@@ -591,6 +540,14 @@ QtObject {
         reverseImageSearchProcess.command = ["bash", Config.sownteeshellDir + "/scripts/capture/google-lens-search.sh", path, String(Math.max(1, Math.round(width))), String(Math.max(1, Math.round(height)))];
         reverseImageSearchProcess.running = true;
     }
+    function shellQuote(value) {
+        return "'" + String(value).replace(/'/g, "'\"'\"'") + "'";
+    }
+    function startPipedScreenshot() {
+        const receiver = Config.sownteeshellDir + "/scripts/capture/receive-screenshot.sh";
+        const command = "bash " + shellQuote(receiver) + " " + shellQuote(screenshotRequest);
+        Quickshell.execDetached(["umbriel", "msg", "screenshot-region", "--pipe", command]);
+    }
     function startPreparedRecording() {
         if (recording || recordingTarget === "")
             return;
@@ -609,11 +566,11 @@ QtObject {
         recorder.running = true;
     }
     function startRecording() {
-        if (recording || selectingRegion || recordingStarting)
+        if (recording || selectingRegion || recordingStarting || screenshotSelector.running)
             return;
 
         recordingSavedVisible = false;
-        recordingScreenName = WorkspaceService.focusedOutputName || "";
+        recordingScreenName = "";
         if (String(Config.captureRecordingMode || "region") === "screen") {
             console.log("[Capture] Starting focused display recording");
             if (recordingScreenName !== "") {
@@ -690,6 +647,7 @@ QtObject {
         recordingSavedVisible = false;
     }
     function trashScreenshot() {
+        releaseTemporaryScreenshot();
         if (screenshotPath)
             Quickshell.execDetached(["gio", "trash", screenshotPath]);
         screenshotPath = "";
@@ -698,15 +656,15 @@ QtObject {
     }
 
     Component.onCompleted: {
-        Quickshell.execDetached(["mkdir", "-p", screenshotDir, recordingDir]);
+        Quickshell.execDetached(["mkdir", "-p", recordingDir]);
     }
     Component.onDestruction: {
+        cancelScreenshot();
+        screenshotEditorVisible = false;
+        releaseTemporaryScreenshot();
         screenshotQrRequest.cancel();
         recordingCountdownTimer.stop();
-        if (screenshotPrepareProcess.running)
-            screenshotPrepareProcess.running = false;
         if (recorder.running)
             recorder.signal(2);
     }
-    onScreenshotPathChanged: scanScreenshotQr(screenshotPath)
 }

@@ -1,5 +1,6 @@
 import "../../"
 import "../../components"
+import "../../service"
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
@@ -12,17 +13,19 @@ Item {
     property date anchorDate: new Date()
     property bool calendarMenuOpen: false
     property var calendars: []
-    readonly property bool compact: width < 520
+    readonly property bool compact: panelCard.width < 560
     property var events: []
     readonly property bool filtersActive: selectedAccountId !== "" || selectedCalendarId !== "" || rangeMode !== "all" || root.query !== ""
+    property bool opened: false
     property alias query: queryInput.text
     property string rangeMode: "all"
-    readonly property var results: buildResults()
+    readonly property var results: root.opened ? buildResults() : []
     property string selectedAccountId: ""
     property string selectedCalendarId: ""
+    property date todayDate: startOfDay(new Date())
 
     signal closed
-    signal resultSelected(var eventData)
+    signal resultSelected(var eventData, var resolvedDate)
 
     function accountOptions() {
         var list = [
@@ -46,9 +49,13 @@ Item {
         return list;
     }
     function activateSelection() {
+        if (results.length === 0)
+            return;
         var index = resultList.currentIndex < 0 ? 0 : resultList.currentIndex;
-        if (index < results.length)
-            root.resultSelected(results[index]);
+        if (index < results.length) {
+            var entry = results[index];
+            root.resultSelected(entry.eventData, entry.displayDate);
+        }
     }
     function activeFilterSummary() {
         var summary = [];
@@ -58,7 +65,7 @@ Item {
             summary.push(selectedAccountLabel());
         if (selectedCalendarId !== "")
             summary.push(selectedCalendarLabel());
-        return summary.length > 0 ? summary.join(" · ") : rangeLabel();
+        return summary.join(" · ");
     }
     function addDays(value, amount) {
         return new Date(value.getFullYear(), value.getMonth(), value.getDate() + amount);
@@ -66,10 +73,11 @@ Item {
     function buildResults() {
         var values = events || [];
         var wanted = root.query.trim().toLowerCase();
+        var today = startOfDay(root.todayDate);
         var rangeStart = null;
         var rangeEnd = null;
         if (root.rangeMode === "week") {
-            rangeStart = new Date(root.anchorDate.getFullYear(), root.anchorDate.getMonth(), root.anchorDate.getDate());
+            rangeStart = startOfDay(root.anchorDate);
             var weekOffset = rangeStart.getDay() === 0 ? -6 : 1 - rangeStart.getDay();
             rangeStart = addDays(rangeStart, weekOffset);
             rangeEnd = addDays(rangeStart, 7);
@@ -78,18 +86,19 @@ Item {
             rangeEnd = new Date(root.anchorDate.getFullYear(), root.anchorDate.getMonth() + 1, 1);
         }
 
+        var calendarMap = {};
+        var calList = root.calendars || [];
+        for (var c = 0; c < calList.length; ++c) {
+            if (calList[c])
+                calendarMap[String(calList[c].id || "")] = calList[c];
+        }
+
         var result = [];
         for (var index = 0; index < values.length; ++index) {
             var eventData = values[index];
             if (!eventData)
                 continue;
-            var matchingCalendar = null;
-            for (var calendarIndex = 0; calendarIndex < root.calendars.length; ++calendarIndex) {
-                if (String(root.calendars[calendarIndex].id || "") === String(eventData.calendarId || "")) {
-                    matchingCalendar = root.calendars[calendarIndex];
-                    break;
-                }
-            }
+            var matchingCalendar = calendarMap[String(eventData.calendarId || "")] || null;
             if (matchingCalendar && matchingCalendar.visible === false)
                 continue;
             if (root.selectedAccountId !== "") {
@@ -99,28 +108,45 @@ Item {
             }
             if (root.selectedCalendarId !== "" && String(eventData.calendarId || "") !== root.selectedCalendarId)
                 continue;
-            var start = new Date(eventData.start);
-            if (isNaN(start.getTime()))
-                continue;
-            if (rangeStart && (start < rangeStart || start >= rangeEnd))
-                continue;
+
             var haystack = [eventData.title, eventData.description, eventData.location, eventData.accountName, eventData.accountEmail, eventData.calendarName, eventData.taskListName].join(" ").toLowerCase();
             if (wanted !== "" && haystack.indexOf(wanted) < 0)
                 continue;
-            result.push(eventData);
+
+            var recType = CalendarService.eventRecurrenceType(eventData);
+            var resolved = resolveOccurrenceDate(eventData, recType, rangeStart, rangeEnd, today);
+            if (!resolved)
+                continue;
+
+            var resolvedDay = startOfDay(resolved);
+            result.push({
+                "displayDate": resolved,
+                "dayTime": resolvedDay.getTime(),
+                "eventData": eventData,
+                "isRecurring": recType !== "none",
+                "isUpcoming": resolvedDay.getTime() >= today.getTime(),
+                "startTime": eventData.allDay ? -1 : (resolved.getHours() * 60 + resolved.getMinutes())
+            });
         }
+
         result.sort(function (first, second) {
-            return new Date(first.start).getTime() - new Date(second.start).getTime();
+            if (first.isUpcoming !== second.isUpcoming)
+                return first.isUpcoming ? -1 : 1;
+            if (first.dayTime !== second.dayTime)
+                return first.isUpcoming ? (first.dayTime - second.dayTime) : (second.dayTime - first.dayTime);
+            if (first.startTime !== second.startTime)
+                return first.startTime - second.startTime;
+            return String(first.eventData.title || "").localeCompare(String(second.eventData.title || ""));
         });
         return result.slice(0, 100);
     }
     function calendarOptions() {
         var list = [
             {
-                "id": "",
-                "label": qsTr("All calendars and lists"),
                 "color": "",
-                "isTask": false
+                "id": "",
+                "isTask": false,
+                "label": qsTr("All calendars")
             }
         ];
         var cals = root.calendars || [];
@@ -131,10 +157,10 @@ Item {
             if (root.selectedAccountId !== "" && String(cal.accountId || "") !== root.selectedAccountId)
                 continue;
             list.push({
-                "id": String(cal.id || ""),
-                "label": String(cal.name || (cal.isTaskList ? qsTr("Tasks") : qsTr("Calendar"))),
                 "color": String(cal.color || ""),
-                "isTask": Boolean(cal.isTaskList)
+                "id": String(cal.id || ""),
+                "isTask": Boolean(cal.isTaskList),
+                "label": String(cal.name || (cal.isTaskList ? qsTr("Tasks") : qsTr("Calendar")))
             });
         }
         return list;
@@ -144,19 +170,23 @@ Item {
         root.selectedAccountId = "";
         root.selectedCalendarId = "";
         root.rangeMode = "all";
-        accountMenuOpen = false;
-        calendarMenuOpen = false;
+        root.accountMenuOpen = false;
+        root.calendarMenuOpen = false;
+        queryInput.forceActiveFocus();
     }
-    function formatResultTimeAndDetails(eventData) {
+    function closeMenus() {
+        root.accountMenuOpen = false;
+        root.calendarMenuOpen = false;
+    }
+    function focusSearchInput(selectExisting) {
+        queryInput.forceActiveFocus();
+        if (selectExisting && queryInput.text !== "")
+            queryInput.selectAll();
+    }
+    function formatMetadata(eventData) {
         var parts = [];
         var start = new Date(eventData.start);
         var end = eventData.end ? new Date(eventData.end) : null;
-        var now = new Date();
-        var isThisYear = start.getFullYear() === now.getFullYear();
-
-        var dateStr = isThisYear ? Qt.formatDate(start, "d MMM") : Qt.formatDate(start, "d MMM yyyy");
-        parts.push(dateStr);
-
         if (eventData.allDay) {
             parts.push(qsTr("All day"));
         } else if (!isNaN(start.getTime())) {
@@ -165,19 +195,45 @@ Item {
                 timeStr += " – " + Qt.formatTime(end, "HH:mm");
             parts.push(timeStr);
         }
+        var location = String(eventData.location || "").replace(/\s+/g, " ").trim();
+        if (location !== "")
+            parts.push(location);
 
-        if (eventData.location && String(eventData.location).trim() !== "")
-            parts.push(String(eventData.location).trim());
-
+        var sourceName = eventData.isTask ? (eventData.taskListName || qsTr("Tasks")) : (eventData.calendarName || qsTr("Calendar"));
+        if (sourceName !== "")
+            parts.push(sourceName);
+        if ((root.accounts || []).length > 1 && eventData.accountName)
+            parts.push(String(eventData.accountName));
         return parts.join(" · ");
     }
-    function moveSelection(amount, focusResult) {
+    function formatRelativeBadge(displayDate) {
+        var target = startOfDay(displayDate);
+        var today = startOfDay(root.todayDate);
+        var diffDays = Math.round((target.getTime() - today.getTime()) / 86400000);
+        if (diffDays === 0)
+            return qsTr("Today");
+        if (diffDays === 1)
+            return qsTr("Tomorrow");
+        if (diffDays === -1)
+            return qsTr("Yesterday");
+        if (target.getFullYear() !== today.getFullYear())
+            return String(target.getFullYear());
+        if (diffDays > 1 && diffDays <= 14)
+            return qsTr("In %1d").arg(diffDays);
+        return "";
+    }
+    function moveSelection(amount) {
         if (results.length === 0)
             return;
-        resultList.currentIndex = resultList.currentIndex < 0 ? (amount > 0 ? 0 : results.length - 1) : Math.max(0, Math.min(results.length - 1, resultList.currentIndex + amount));
-        resultList.positionViewAtIndex(resultList.currentIndex, ListView.Contain);
-        if (focusResult && resultList.currentItem)
-            resultList.currentItem.forceActiveFocus();
+        var nextIndex = resultList.currentIndex < 0 ? (amount > 0 ? 0 : results.length - 1) : (resultList.currentIndex + amount + results.length) % results.length;
+        resultList.currentIndex = nextIndex;
+        resultList.positionViewAtIndex(nextIndex, ListView.Contain);
+    }
+    function parseDateOnly(value) {
+        var parts = String(value || "").slice(0, 10).split("-");
+        if (parts.length !== 3)
+            return new Date(NaN);
+        return new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
     }
     function providerLabel(provider) {
         if (provider === "microsoft")
@@ -193,15 +249,83 @@ Item {
             return qsTr("This month");
         return qsTr("All dates");
     }
+    function resolveOccurrenceDate(eventData, recType, rangeStart, rangeEnd, today) {
+        var eventStart = eventData.allDay ? parseDateOnly(eventData.start) : new Date(eventData.start);
+        var eventEnd = eventData.allDay ? parseDateOnly(eventData.end) : new Date(eventData.end);
+        if (isNaN(eventStart.getTime()))
+            return null;
+        if (isNaN(eventEnd.getTime()) || eventEnd <= eventStart)
+            eventEnd = eventData.allDay ? addDays(eventStart, 1) : new Date(eventStart.getTime() + 3600000);
+
+        var firstDay = startOfDay(eventStart);
+        var lastDayExclusive = eventData.allDay ? startOfDay(eventEnd) : addDays(startOfDay(new Date(eventEnd.getTime() - 1)), 1);
+        if (lastDayExclusive <= firstDay)
+            lastDayExclusive = addDays(firstDay, 1);
+
+        if (recType === "none") {
+            if (rangeStart) {
+                if (lastDayExclusive <= rangeStart || firstDay >= rangeEnd)
+                    return null;
+                return firstDay < rangeStart ? rangeStart : eventStart;
+            }
+            return eventStart;
+        }
+
+        if (rangeStart) {
+            for (var scan = new Date(rangeStart); scan < rangeEnd; scan = addDays(scan, 1)) {
+                if (CalendarService.eventOccursOnDay(eventData, scan))
+                    return withEventTime(scan, eventStart, eventData.allDay);
+            }
+            return null;
+        }
+
+        if (firstDay >= today)
+            return eventStart;
+
+        if (recType === "yearly") {
+            var baseYear = today.getFullYear();
+            for (var yearOffset = 0; yearOffset <= 4; ++yearOffset) {
+                var targetYear = baseYear + yearOffset;
+                var maxDay = new Date(targetYear, firstDay.getMonth() + 1, 0).getDate();
+                var yearlyCandidate = new Date(targetYear, firstDay.getMonth(), Math.min(firstDay.getDate(), maxDay));
+                if (yearlyCandidate < today)
+                    continue;
+                if (CalendarService.eventOccursOnDay(eventData, yearlyCandidate))
+                    return withEventTime(yearlyCandidate, eventStart, eventData.allDay);
+            }
+            return eventStart;
+        }
+
+        if (recType === "monthly") {
+            for (var monthOffset = 0; monthOffset <= 12; ++monthOffset) {
+                var probeMonth = new Date(today.getFullYear(), today.getMonth() + monthOffset, 1);
+                var monthMaxDay = new Date(probeMonth.getFullYear(), probeMonth.getMonth() + 1, 0).getDate();
+                var monthlyCandidate = new Date(probeMonth.getFullYear(), probeMonth.getMonth(), Math.min(firstDay.getDate(), monthMaxDay));
+                if (monthlyCandidate < today)
+                    continue;
+                if (CalendarService.eventOccursOnDay(eventData, monthlyCandidate))
+                    return withEventTime(monthlyCandidate, eventStart, eventData.allDay);
+            }
+            return eventStart;
+        }
+
+        var maxDays = recType === "weekly" ? 28 : 14;
+        for (var dayOffset = 0; dayOffset < maxDays; ++dayOffset) {
+            var candidate = addDays(today, dayOffset);
+            if (CalendarService.eventOccursOnDay(eventData, candidate))
+                return withEventTime(candidate, eventStart, eventData.allDay);
+        }
+        return eventStart;
+    }
     function selectedAccountLabel() {
         if (root.selectedAccountId === "")
-            return qsTr("All accounts");
+            return qsTr("Account");
         var accs = root.accounts || [];
         for (var i = 0; i < accs.length; ++i) {
             if (String(accs[i].id || "") === root.selectedAccountId)
                 return String(accs[i].displayName || accs[i].email || root.providerLabel(String(accs[i].provider || "")));
         }
-        return qsTr("All accounts");
+        return qsTr("Account");
     }
     function selectedAccountProvider() {
         if (root.selectedAccountId === "")
@@ -225,55 +349,78 @@ Item {
     }
     function selectedCalendarLabel() {
         if (root.selectedCalendarId === "")
-            return qsTr("All calendars");
+            return qsTr("Calendar");
         var cals = root.calendars || [];
         for (var i = 0; i < cals.length; ++i) {
             if (String(cals[i].id || "") === root.selectedCalendarId)
                 return String(cals[i].name || qsTr("Calendar"));
         }
-        return qsTr("All calendars");
+        return qsTr("Calendar");
+    }
+    function startOfDay(value) {
+        return new Date(value.getFullYear(), value.getMonth(), value.getDate());
+    }
+    function withEventTime(dayDate, sourceStart, allDay) {
+        if (allDay)
+            return new Date(dayDate.getFullYear(), dayDate.getMonth(), dayDate.getDate());
+        return new Date(dayDate.getFullYear(), dayDate.getMonth(), dayDate.getDate(), sourceStart.getHours(), sourceStart.getMinutes(), sourceStart.getSeconds());
     }
 
-    implicitHeight: 600
-    implicitWidth: 720
+    enabled: root.opened
+    visible: root.opened || backdrop.opacity > 0.01
 
-    Keys.onEscapePressed: {
+    Keys.onEscapePressed: event => {
         if (root.accountMenuOpen || root.calendarMenuOpen) {
-            root.accountMenuOpen = false;
-            root.calendarMenuOpen = false;
+            root.closeMenus();
         } else {
             root.closed();
         }
+        event.accepted = true;
     }
-    onResultsChanged: Qt.callLater(() => {
-        resultList.currentIndex = -1;
-        resultList.positionViewAtBeginning();
-    })
-    onVisibleChanged: {
-        if (visible) {
-            root.accountMenuOpen = false;
-            root.calendarMenuOpen = false;
-            Qt.callLater(() => {
-                if (root.visible)
-                    queryInput.forceActiveFocus();
+    onOpenedChanged: {
+        if (opened) {
+            root.todayDate = startOfDay(new Date());
+            root.closeMenus();
+            Qt.callLater(function () {
+                if (root.opened)
+                    root.focusSearchInput(true);
             });
+        } else {
+            root.closeMenus();
         }
     }
-
-    ShellShadow {
-        active: root.visible
-        cornerRadius: panelCard.radius
-        level: 3
-        target: panelCard
+    onResultsChanged: Qt.callLater(function () {
+        resultList.currentIndex = root.results.length > 0 && root.query.trim() !== "" ? 0 : -1;
+        resultList.positionViewAtBeginning();
+    })
+    onSelectedAccountIdChanged: {
+        if (root.selectedCalendarId === "")
+            return;
+        var valid = false;
+        var opts = root.calendarOptions();
+        for (var i = 0; i < opts.length; ++i) {
+            if (opts[i].id === root.selectedCalendarId) {
+                valid = true;
+                break;
+            }
+        }
+        if (!valid)
+            root.selectedCalendarId = "";
     }
+
+    // Subtle backdrop scrim; clicking outside dismisses Search cleanly
     Rectangle {
-        id: panelCard
+        id: backdrop
 
         anchors.fill: parent
-        border.color: Config.alpha(Config.md3.outline_variant, Config.lightTheme ? 0.38 : 0.22)
-        border.width: 1
-        color: Config.md3.surface_container_low
-        radius: Md3.shape.extraLarge
+        color: Config.appPopupScrim
+        opacity: root.opened ? 1 : 0
+
+        Behavior on opacity {
+            Md3NumberAnimation {
+                role: "state"
+            }
+        }
 
         MouseArea {
             acceptedButtons: Qt.AllButtons
@@ -281,44 +428,86 @@ Item {
             hoverEnabled: true
 
             onClicked: {
-                root.accountMenuOpen = false;
-                root.calendarMenuOpen = false;
+                if (root.accountMenuOpen || root.calendarMenuOpen)
+                    root.closeMenus();
+                else
+                    root.closed();
             }
+            onWheel: wheel => wheel.accepted = true
+        }
+    }
+    ShellShadow {
+        active: root.opened
+        cornerRadius: panelCard.radius
+        level: 4
+        target: panelCard
+        z: 1
+    }
+
+    // Centered command-palette search surface (horizontally & vertically centered in Calendar)
+    Rectangle {
+        id: panelCard
+
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.verticalCenter: parent.verticalCenter
+        anchors.verticalCenterOffset: root.opened ? 0 : -8
+        border.color: Config.appPopupOutline
+        border.width: 1
+        clip: true
+        color: Config.appPopupSurface
+        height: Math.min(548, Math.max(300, root.height - 64))
+        opacity: root.opened ? 1 : 0
+        radius: 18
+        scale: root.opened ? 1 : 0.98
+        width: Math.min(640, Math.max(360, root.width - 40))
+        z: 2
+
+        Behavior on anchors.verticalCenterOffset {
+            Md3NumberAnimation {
+                role: "microSpatial"
+            }
+        }
+        Behavior on opacity {
+            Md3NumberAnimation {
+                role: "state"
+            }
+        }
+        Behavior on scale {
+            Md3NumberAnimation {
+                role: "microSpatial"
+            }
+        }
+
+        MouseArea {
+            acceptedButtons: Qt.AllButtons
+            anchors.fill: parent
+            hoverEnabled: true
+
+            onClicked: root.closeMenus()
             onWheel: wheel => wheel.accepted = true
         }
         ColumnLayout {
             anchors.fill: parent
-            anchors.margins: 14
-            spacing: 12
+            spacing: 0
 
-            // Search Bar (MD3 Search Bar)
-            Rectangle {
-                id: searchBarContainer
-
+            // Integrated top search bar (flush, borderless input)
+            Item {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 52
-                border.color: queryInput.activeFocus ? Config.md3.primary : Config.alpha(Config.md3.outline_variant, 0.32)
-                border.width: queryInput.activeFocus ? 2 : 1
-                color: Config.md3.surface_container_high
-                radius: Md3.shape.full
-
-                Behavior on border.color {
-                    Md3ColorAnimation {
-                        role: "state"
-                    }
-                }
+                Layout.preferredHeight: 54
 
                 RowLayout {
                     anchors.fill: parent
-                    anchors.leftMargin: 16
-                    anchors.rightMargin: 10
-                    spacing: 10
+                    anchors.leftMargin: 18
+                    anchors.rightMargin: 14
+                    spacing: 12
 
                     Md3Icon {
                         Layout.alignment: Qt.AlignVCenter
-                        color: queryInput.activeFocus ? Config.md3.primary : Config.md3.on_surface_variant
+                        Layout.preferredHeight: 20
+                        Layout.preferredWidth: 20
+                        color: queryInput.activeFocus || root.query !== "" ? Config.md3.primary : Config.md3.on_surface_variant
                         name: "search"
-                        size: 22
+                        size: 20
 
                         Behavior on color {
                             Md3ColorAnimation {
@@ -330,36 +519,62 @@ Item {
                         id: queryInput
 
                         Accessible.name: qsTr("Search events and tasks")
+                        Layout.alignment: Qt.AlignVCenter
                         Layout.fillHeight: true
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
+                        bottomPadding: 0
                         color: Config.md3.on_surface
                         font.family: Config.fontName
                         font.pixelSize: 15
                         leftPadding: 0
-                        placeholderText: qsTr("Search events, tasks, notes…")
-                        placeholderTextColor: Config.alpha(Config.md3.on_surface_variant, 0.7)
+                        placeholderText: qsTr("Search events, tasks, locations…")
+                        placeholderTextColor: Config.alpha(Config.md3.on_surface_variant, 0.68)
                         rightPadding: 0
                         selectByMouse: true
+                        topPadding: 0
+                        verticalAlignment: TextInput.AlignVCenter
 
                         background: Item {
                         }
 
-                        Keys.onDownPressed: root.moveSelection(1)
-                        Keys.onUpPressed: root.moveSelection(-1)
+                        Keys.onDownPressed: event => {
+                            root.moveSelection(1);
+                            event.accepted = true;
+                        }
+                        Keys.onEscapePressed: event => {
+                            if (root.accountMenuOpen || root.calendarMenuOpen)
+                                root.closeMenus();
+                            else
+                                root.closed();
+                            event.accepted = true;
+                        }
+                        Keys.onUpPressed: event => {
+                            root.moveSelection(-1);
+                            event.accepted = true;
+                        }
                         onAccepted: root.activateSelection()
                     }
                     Rectangle {
-                        Layout.preferredHeight: 32
-                        Layout.preferredWidth: 32
-                        color: clearMouse.containsMouse ? Config.alpha(Config.md3.on_surface, 0.08) : "transparent"
+                        id: clearQueryBtn
+
+                        Layout.alignment: Qt.AlignVCenter
+                        Layout.preferredHeight: 28
+                        Layout.preferredWidth: 28
+                        color: clearMouse.pressed ? Config.md3.surface_container_highest : clearMouse.containsMouse ? Config.md3.surface_container_high : "transparent"
                         radius: Md3.shape.full
                         visible: root.query !== ""
 
+                        Behavior on color {
+                            Md3ColorAnimation {
+                                role: "state"
+                            }
+                        }
+
                         Md3Icon {
                             anchors.centerIn: parent
-                            color: Config.md3.on_surface_variant
-                            name: "window-close-symbolic"
+                            color: clearMouse.containsMouse ? Config.md3.on_surface : Config.md3.on_surface_variant
+                            name: "close"
                             size: 16
                         }
                         MouseArea {
@@ -374,30 +589,38 @@ Item {
                                 queryInput.forceActiveFocus();
                             }
                         }
-                        Md3ToolTip {
-                            text: qsTr("Clear text")
-                            visible: clearMouse.containsMouse
-                        }
                     }
                     Rectangle {
-                        Layout.preferredHeight: 22
-                        Layout.preferredWidth: 1
-                        color: Config.alpha(Config.md3.outline_variant, 0.3)
-                    }
-                    Rectangle {
-                        Layout.preferredHeight: 34
-                        Layout.preferredWidth: 34
-                        color: closeMouse.containsMouse ? Config.alpha(Config.md3.on_surface, 0.08) : "transparent"
-                        radius: Md3.shape.full
+                        id: escBadge
 
-                        Md3Icon {
+                        Accessible.name: qsTr("Close search")
+                        Accessible.role: Accessible.Button
+                        Layout.alignment: Qt.AlignVCenter
+                        Layout.preferredHeight: 26
+                        Layout.preferredWidth: escText.implicitWidth + 16
+                        border.color: Config.alpha(Config.md3.outline_variant, Config.lightTheme ? 0.55 : 0.38)
+                        border.width: 1
+                        color: escMouse.pressed ? Config.md3.surface_container_high : escMouse.containsMouse ? Config.md3.surface_container : Config.md3.surface_container_low
+                        radius: 7
+
+                        Behavior on color {
+                            Md3ColorAnimation {
+                                role: "state"
+                            }
+                        }
+
+                        Text {
+                            id: escText
+
                             anchors.centerIn: parent
-                            color: Config.md3.on_surface_variant
-                            name: "close"
-                            size: 19
+                            color: escMouse.containsMouse ? Config.md3.on_surface : Config.md3.on_surface_variant
+                            font.family: Config.fontName
+                            font.pixelSize: 11
+                            font.weight: 600
+                            text: "Esc"
                         }
                         MouseArea {
-                            id: closeMouse
+                            id: escMouse
 
                             anchors.fill: parent
                             cursorShape: Qt.PointingHandCursor
@@ -405,319 +628,400 @@ Item {
 
                             onClicked: root.closed()
                         }
-                        Md3ToolTip {
-                            text: qsTr("Close (Esc)")
-                            visible: closeMouse.containsMouse
-                        }
                     }
                 }
             }
-            GridLayout {
-                id: filterRow
+
+            // Crisp hairline divider
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 1
+                color: Config.alpha(Config.md3.outline_variant, Config.lightTheme ? 0.42 : 0.26)
+            }
+
+            // Compact, aligned filter toolbar
+            Item {
+                id: filterBar
 
                 Layout.fillWidth: true
-                columnSpacing: 10
-                columns: root.width < 640 ? 2 : 3
-                rowSpacing: 10
+                Layout.preferredHeight: filterGrid.implicitHeight + 20
 
-                Rectangle {
-                    id: rangePill
+                GridLayout {
+                    id: filterGrid
 
-                    readonly property int selectedIndex: root.rangeMode === "week" ? 1 : root.rangeMode === "month" ? 2 : 0
+                    anchors.left: parent.left
+                    anchors.leftMargin: 14
+                    anchors.right: parent.right
+                    anchors.rightMargin: 14
+                    anchors.verticalCenter: parent.verticalCenter
+                    columnSpacing: 8
+                    columns: root.compact ? 1 : 2
+                    rowSpacing: 8
 
-                    Layout.columnSpan: filterRow.columns === 2 ? 2 : 1
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 300
-                    Layout.preferredHeight: 44
-                    Layout.preferredWidth: 340
-                    color: Config.alpha(Config.md3.surface_container_high, 0.6)
-                    radius: Md3.shape.full
-
+                    // Compact segmented date range pill
                     Rectangle {
-                        color: Config.md3.primary_container
-                        height: rangePill.height - 8
-                        radius: Md3.shape.full
-                        width: (rangePill.width - 20) / 3
-                        x: 4 + rangePill.selectedIndex * (width + 6)
-                        y: 4
+                        id: rangePill
 
-                        Behavior on x {
-                            XAnimator {
-                                duration: 190
-                                easing.type: Easing.OutCubic
-                            }
-                        }
-                    }
-                    RowLayout {
-                        id: rangeRow
+                        readonly property int selectedIndex: root.rangeMode === "week" ? 1 : root.rangeMode === "month" ? 2 : 0
 
-                        anchors.fill: parent
-                        anchors.margins: 4
-                        spacing: 6
-
-                        Repeater {
-                            model: [
-                                {
-                                    "key": "all",
-                                    "label": qsTr("All dates")
-                                },
-                                {
-                                    "key": "week",
-                                    "label": qsTr("This week")
-                                },
-                                {
-                                    "key": "month",
-                                    "label": qsTr("This month")
-                                }
-                            ]
-
-                            Rectangle {
-                                id: segBtn
-
-                                required property var modelData
-                                readonly property bool selected: root.rangeMode === modelData.key
-
-                                Layout.fillHeight: true
-                                Layout.fillWidth: true
-                                Layout.preferredWidth: 1
-                                color: !selected && segMouse.containsMouse ? Config.alpha(Config.md3.on_surface, 0.07) : "transparent"
-                                radius: Md3.shape.full
-
-                                Behavior on color {
-                                    Md3ColorAnimation {
-                                        role: "state"
-                                    }
-                                }
-
-                                Text {
-                                    id: segText
-
-                                    anchors.centerIn: parent
-                                    color: segBtn.selected ? Config.md3.on_primary_container : Config.md3.on_surface_variant
-                                    font.family: Config.fontName
-                                    font.letterSpacing: Md3.typeScale.labelMedium.letterSpacing
-                                    font.pixelSize: 14
-                                    font.weight: Font.DemiBold
-                                    text: segBtn.modelData.label
-                                }
-                                MouseArea {
-                                    id: segMouse
-
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    hoverEnabled: true
-
-                                    onClicked: root.rangeMode = segBtn.modelData.key
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Account Filter Chip - Fills available proportional width
-                Rectangle {
-                    id: accountChip
-
-                    readonly property bool active: root.selectedAccountId !== ""
-
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 140
-                    Layout.preferredHeight: 40
-                    Layout.preferredWidth: 175
-                    border.color: active ? Config.md3.primary : accMouse.containsMouse ? Config.alpha(Config.md3.on_surface, 0.4) : Config.alpha(Config.md3.outline_variant, 0.35)
-                    border.width: 1
-                    color: active ? Config.alpha(Config.md3.primary, 0.12) : accMouse.containsMouse ? Config.alpha(Config.md3.on_surface, 0.06) : Config.alpha(Config.md3.surface_container_high, 0.4)
-                    radius: Md3.shape.small
-
-                    Behavior on border.color {
-                        Md3ColorAnimation {
-                            role: "state"
-                        }
-                    }
-                    Behavior on color {
-                        Md3ColorAnimation {
-                            role: "state"
-                        }
-                    }
-
-                    RowLayout {
-                        id: accountChipContent
-
-                        anchors.fill: parent
-                        anchors.leftMargin: 12
-                        anchors.rightMargin: 12
-                        spacing: 8
-
-                        CalendarProviderIcon {
-                            height: 16
-                            provider: root.selectedAccountProvider()
-                            tint: accountChip.active ? Config.md3.primary : Config.md3.on_surface_variant
-                            visible: accountChip.active && root.selectedAccountProvider() !== ""
-                            width: 16
-                        }
-                        Md3Icon {
-                            color: accountChip.active ? Config.md3.primary : Config.md3.on_surface_variant
-                            name: "avatar-default-symbolic"
-                            size: 16
-                            visible: !accountChip.active || root.selectedAccountProvider() === ""
-                        }
-                        Text {
-                            Layout.fillWidth: true
-                            color: accountChip.active ? Config.md3.primary : Config.md3.on_surface
-                            elide: Text.ElideRight
-                            font.family: Config.fontName
-                            font.letterSpacing: Md3.typeScale.labelMedium.letterSpacing
-                            font.pixelSize: 13
-                            font.weight: accountChip.active ? 600 : 500
-                            maximumLineCount: 1
-                            text: root.selectedAccountLabel()
-                        }
-                        Md3Icon {
-                            color: accountChip.active ? Config.md3.primary : Config.md3.on_surface_variant
-                            name: "pan-down-symbolic"
-                            size: 14
-                        }
-                    }
-                    MouseArea {
-                        id: accMouse
-
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        hoverEnabled: true
-
-                        onClicked: {
-                            root.calendarMenuOpen = false;
-                            root.accountMenuOpen = !root.accountMenuOpen;
-                        }
-                    }
-                }
-
-                // Calendar Filter Chip - Fills available proportional width
-                Rectangle {
-                    id: calendarChip
-
-                    readonly property bool active: root.selectedCalendarId !== ""
-                    readonly property color calAccentColor: root.selectedCalendarColor() !== "" ? root.selectedCalendarColor() : Config.md3.primary
-
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 140
-                    Layout.preferredHeight: 40
-                    Layout.preferredWidth: 175
-                    border.color: active ? calAccentColor : calMouse.containsMouse ? Config.alpha(Config.md3.on_surface, 0.4) : Config.alpha(Config.md3.outline_variant, 0.35)
-                    border.width: 1
-                    color: active ? Config.alpha(calAccentColor, 0.12) : calMouse.containsMouse ? Config.alpha(Config.md3.on_surface, 0.06) : Config.alpha(Config.md3.surface_container_high, 0.4)
-                    radius: Md3.shape.small
-
-                    Behavior on border.color {
-                        Md3ColorAnimation {
-                            role: "state"
-                        }
-                    }
-                    Behavior on color {
-                        Md3ColorAnimation {
-                            role: "state"
-                        }
-                    }
-
-                    RowLayout {
-                        id: calendarChipContent
-
-                        anchors.fill: parent
-                        anchors.leftMargin: 12
-                        anchors.rightMargin: 12
-                        spacing: 8
+                        Layout.fillWidth: root.compact
+                        Layout.preferredHeight: 32
+                        Layout.preferredWidth: root.compact ? 0 : 258
+                        border.color: Config.alpha(Config.md3.outline_variant, Config.lightTheme ? 0.48 : 0.30)
+                        border.width: 1
+                        color: Config.md3.surface_container_low
+                        radius: 10
 
                         Rectangle {
-                            Layout.preferredHeight: 9
-                            Layout.preferredWidth: 9
-                            color: calendarChip.calAccentColor
-                            radius: 4.5
-                            visible: calendarChip.active
+                            color: Config.md3.secondary_container
+                            height: rangePill.height - 6
+                            radius: 7
+                            width: Math.max(0, (rangePill.width - 6) / 3)
+                            x: 3 + rangePill.selectedIndex * width
+                            y: 3
+
+                            Behavior on x {
+                                Md3NumberAnimation {
+                                    role: "microSpatial"
+                                }
+                            }
                         }
-                        Md3Icon {
-                            color: Config.md3.on_surface_variant
-                            name: "x-office-calendar-symbolic"
-                            size: 16
-                            visible: !calendarChip.active
-                        }
-                        Text {
-                            Layout.fillWidth: true
-                            color: calendarChip.active ? Config.md3.on_surface : Config.md3.on_surface
-                            elide: Text.ElideRight
-                            font.family: Config.fontName
-                            font.letterSpacing: Md3.typeScale.labelMedium.letterSpacing
-                            font.pixelSize: 13
-                            font.weight: calendarChip.active ? 600 : 500
-                            maximumLineCount: 1
-                            text: root.selectedCalendarLabel()
-                        }
-                        Md3Icon {
-                            color: Config.md3.on_surface_variant
-                            name: "pan-down-symbolic"
-                            size: 14
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.margins: 3
+                            spacing: 0
+
+                            Repeater {
+                                model: [
+                                    {
+                                        "key": "all",
+                                        "label": qsTr("All dates")
+                                    },
+                                    {
+                                        "key": "week",
+                                        "label": qsTr("This week")
+                                    },
+                                    {
+                                        "key": "month",
+                                        "label": qsTr("This month")
+                                    }
+                                ]
+
+                                Item {
+                                    id: segBtn
+
+                                    required property var modelData
+                                    readonly property bool selected: root.rangeMode === modelData.key
+
+                                    Layout.fillHeight: true
+                                    Layout.fillWidth: true
+                                    Layout.preferredWidth: 1
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        color: segBtn.selected ? Config.md3.on_secondary_container : (segHover.hovered ? Config.md3.on_surface : Config.md3.on_surface_variant)
+                                        font.family: Config.fontName
+                                        font.pixelSize: 12
+                                        font.weight: segBtn.selected ? 600 : 500
+                                        text: segBtn.modelData.label
+
+                                        Behavior on color {
+                                            Md3ColorAnimation {
+                                                role: "state"
+                                            }
+                                        }
+                                    }
+                                    HoverHandler {
+                                        id: segHover
+
+                                        cursorShape: Qt.PointingHandCursor
+                                    }
+                                    TapHandler {
+                                        onTapped: {
+                                            root.closeMenus();
+                                            root.rangeMode = segBtn.modelData.key;
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
-                    MouseArea {
-                        id: calMouse
 
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        hoverEnabled: true
+                    // Account + Calendar filter pills + inline Reset
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        spacing: 8
 
-                        onClicked: {
-                            root.accountMenuOpen = false;
-                            root.calendarMenuOpen = !root.calendarMenuOpen;
+                        // Account filter pill
+                        Rectangle {
+                            id: accountChip
+
+                            readonly property bool active: root.selectedAccountId !== ""
+
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 110
+                            Layout.preferredHeight: 32
+                            border.color: active ? Config.alpha(Config.md3.primary, 0.50) : root.accountMenuOpen ? Config.alpha(Config.md3.primary, 0.42) : Config.alpha(Config.md3.outline_variant, Config.lightTheme ? 0.48 : 0.30)
+                            border.width: 1
+                            color: active ? Config.alpha(Config.md3.primary, Config.lightTheme ? 0.12 : 0.16) : accMouse.containsMouse || root.accountMenuOpen ? Config.md3.surface_container : Config.md3.surface_container_low
+                            radius: 10
+
+                            Behavior on border.color {
+                                Md3ColorAnimation {
+                                    role: "state"
+                                }
+                            }
+                            Behavior on color {
+                                Md3ColorAnimation {
+                                    role: "state"
+                                }
+                            }
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 10
+                                anchors.rightMargin: 8
+                                spacing: 7
+
+                                CalendarProviderIcon {
+                                    Layout.alignment: Qt.AlignVCenter
+                                    Layout.preferredHeight: 15
+                                    Layout.preferredWidth: 15
+                                    provider: root.selectedAccountProvider()
+                                    tint: accountChip.active ? Config.md3.primary : Config.md3.on_surface_variant
+                                    visible: accountChip.active && root.selectedAccountProvider() !== ""
+                                }
+                                Md3Icon {
+                                    Layout.alignment: Qt.AlignVCenter
+                                    Layout.preferredHeight: 16
+                                    Layout.preferredWidth: 16
+                                    color: accountChip.active ? Config.md3.primary : Config.md3.on_surface_variant
+                                    name: "avatar-default-symbolic"
+                                    size: 16
+                                    visible: !accountChip.active || root.selectedAccountProvider() === ""
+                                }
+                                Text {
+                                    Layout.alignment: Qt.AlignVCenter
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    color: accountChip.active ? Config.md3.primary : Config.md3.on_surface
+                                    elide: Text.ElideRight
+                                    font.family: Config.fontName
+                                    font.pixelSize: 12
+                                    font.weight: accountChip.active ? 600 : 500
+                                    maximumLineCount: 1
+                                    text: root.selectedAccountLabel()
+                                    verticalAlignment: Text.AlignVCenter
+                                }
+                                Md3Icon {
+                                    Layout.alignment: Qt.AlignVCenter
+                                    Layout.preferredHeight: 16
+                                    Layout.preferredWidth: 16
+                                    color: accountChip.active ? Config.md3.primary : Config.md3.on_surface_variant
+                                    name: "expand_more"
+                                    rotation: root.accountMenuOpen ? 180 : 0
+                                    size: 16
+
+                                    Behavior on rotation {
+                                        Md3NumberAnimation {
+                                            role: "microSpatial"
+                                        }
+                                    }
+                                }
+                            }
+                            MouseArea {
+                                id: accMouse
+
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                hoverEnabled: true
+
+                                onClicked: {
+                                    root.calendarMenuOpen = false;
+                                    root.accountMenuOpen = !root.accountMenuOpen;
+                                }
+                            }
+                        }
+
+                        // Calendar filter pill
+                        Rectangle {
+                            id: calendarChip
+
+                            readonly property bool active: root.selectedCalendarId !== ""
+                            readonly property color calAccentColor: root.selectedCalendarColor() !== "" ? root.selectedCalendarColor() : Config.md3.primary
+
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 110
+                            Layout.preferredHeight: 32
+                            border.color: active ? Config.alpha(calAccentColor, 0.55) : root.calendarMenuOpen ? Config.alpha(Config.md3.primary, 0.42) : Config.alpha(Config.md3.outline_variant, Config.lightTheme ? 0.48 : 0.30)
+                            border.width: 1
+                            color: active ? Config.alpha(calAccentColor, Config.lightTheme ? 0.12 : 0.16) : calChipMouse.containsMouse || root.calendarMenuOpen ? Config.md3.surface_container : Config.md3.surface_container_low
+                            radius: 10
+
+                            Behavior on border.color {
+                                Md3ColorAnimation {
+                                    role: "state"
+                                }
+                            }
+                            Behavior on color {
+                                Md3ColorAnimation {
+                                    role: "state"
+                                }
+                            }
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 10
+                                anchors.rightMargin: 8
+                                spacing: 7
+
+                                Rectangle {
+                                    Layout.alignment: Qt.AlignVCenter
+                                    Layout.preferredHeight: 9
+                                    Layout.preferredWidth: 9
+                                    color: calendarChip.calAccentColor
+                                    radius: 3
+                                    visible: calendarChip.active
+                                }
+                                Md3Icon {
+                                    Layout.alignment: Qt.AlignVCenter
+                                    Layout.preferredHeight: 16
+                                    Layout.preferredWidth: 16
+                                    color: Config.md3.on_surface_variant
+                                    name: "calendar_month"
+                                    size: 16
+                                    visible: !calendarChip.active
+                                }
+                                Text {
+                                    Layout.alignment: Qt.AlignVCenter
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    color: Config.md3.on_surface
+                                    elide: Text.ElideRight
+                                    font.family: Config.fontName
+                                    font.pixelSize: 12
+                                    font.weight: calendarChip.active ? 600 : 500
+                                    maximumLineCount: 1
+                                    text: root.selectedCalendarLabel()
+                                    verticalAlignment: Text.AlignVCenter
+                                }
+                                Md3Icon {
+                                    Layout.alignment: Qt.AlignVCenter
+                                    Layout.preferredHeight: 16
+                                    Layout.preferredWidth: 16
+                                    color: Config.md3.on_surface_variant
+                                    name: "expand_more"
+                                    rotation: root.calendarMenuOpen ? 180 : 0
+                                    size: 16
+
+                                    Behavior on rotation {
+                                        Md3NumberAnimation {
+                                            role: "microSpatial"
+                                        }
+                                    }
+                                }
+                            }
+                            MouseArea {
+                                id: calChipMouse
+
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                hoverEnabled: true
+
+                                onClicked: {
+                                    root.accountMenuOpen = false;
+                                    root.calendarMenuOpen = !root.calendarMenuOpen;
+                                }
+                            }
+                        }
+
+                        // Inline filter reset button (only when filters are active)
+                        Rectangle {
+                            id: resetFilterBtn
+
+                            Accessible.name: qsTr("Reset filters")
+                            Accessible.role: Accessible.Button
+                            Layout.alignment: Qt.AlignVCenter
+                            Layout.preferredHeight: 32
+                            Layout.preferredWidth: 32
+                            border.color: Config.alpha(Config.md3.outline_variant, Config.lightTheme ? 0.48 : 0.30)
+                            border.width: 1
+                            color: resetMouse.pressed ? Config.md3.surface_container_high : resetMouse.containsMouse ? Config.md3.surface_container : Config.md3.surface_container_low
+                            radius: 10
+                            visible: root.filtersActive
+
+                            Behavior on color {
+                                Md3ColorAnimation {
+                                    role: "state"
+                                }
+                            }
+
+                            Md3Icon {
+                                anchors.centerIn: parent
+                                color: resetMouse.containsMouse ? Config.md3.primary : Config.md3.on_surface_variant
+                                name: "edit-undo-symbolic"
+                                size: 16
+                            }
+                            MouseArea {
+                                id: resetMouse
+
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                hoverEnabled: true
+
+                                onClicked: root.clearFilters()
+                            }
+                            Md3ToolTip {
+                                text: qsTr("Reset filters")
+                                visible: resetMouse.containsMouse
+                                x: Math.round((resetFilterBtn.width - width) / 2)
+                                y: resetFilterBtn.height + 6
+                            }
                         }
                     }
                 }
             }
 
-            // Results Count Header
+            // Quiet results summary & keyboard hints
             RowLayout {
+                Layout.bottomMargin: 6
                 Layout.fillWidth: true
-                Layout.preferredHeight: 28
+                Layout.leftMargin: 16
+                Layout.preferredHeight: 22
+                Layout.rightMargin: 16
+                spacing: 8
 
                 Text {
                     Layout.fillWidth: true
-                    color: Config.md3.on_surface
+                    color: Config.md3.on_surface_variant
+                    elide: Text.ElideRight
                     font.family: Config.fontName
-                    font.letterSpacing: Md3.typeScale.titleSmall.letterSpacing
-                    font.pixelSize: 15
-                    font.weight: 600
-                    text: qsTr("Results")
-                }
-                Rectangle {
-                    Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
-                    Layout.preferredHeight: 24
-                    Layout.preferredWidth: Math.max(28, resultCount.implicitWidth + 16)
-                    color: Config.alpha(Config.md3.primary, 0.15)
-                    radius: Md3.shape.full
-
-                    Text {
-                        id: resultCount
-
-                        anchors.centerIn: parent
-                        color: Config.md3.primary
-                        font.family: Config.fontName
-                        font.pixelSize: 12
-                        font.weight: 700
-                        text: String(root.results.length)
+                    font.pixelSize: 12
+                    font.weight: 500
+                    text: {
+                        var countLabel = root.results.length === 1 ? qsTr("1 result") : qsTr("%1 results").arg(root.results.length);
+                        var filterSummary = root.activeFilterSummary();
+                        return filterSummary !== "" ? countLabel + " · " + filterSummary : countLabel;
                     }
                 }
-            }
-
-            // Subtle Divider Line
-            Rectangle {
-                Layout.fillWidth: true
-                color: Config.alpha(Config.md3.outline_variant, 0.22)
-                implicitHeight: 1
+                Text {
+                    color: Config.alpha(Config.md3.on_surface_variant, 0.72)
+                    font.family: Config.fontName
+                    font.pixelSize: 11
+                    text: qsTr("↑↓ navigate · ↵ jump")
+                    visible: root.results.length > 0 && !root.compact
+                }
             }
 
             // Results List / Empty State
             Item {
+                Layout.bottomMargin: 10
                 Layout.fillHeight: true
                 Layout.fillWidth: true
+                Layout.leftMargin: 8
                 Layout.minimumHeight: 0
+                Layout.rightMargin: 8
                 clip: true
 
                 ListView {
@@ -728,30 +1032,28 @@ Item {
                     clip: true
                     currentIndex: -1
                     model: root.results
-                    spacing: 8
+                    spacing: 2
 
-                    ScrollBar.vertical: ScrollBar {
-                        policy: ScrollBar.AsNeeded
+                    ScrollBar.vertical: SlimScrollBar {
                     }
                     delegate: Rectangle {
                         id: resultItem
 
-                        readonly property color accentColor: modelData.calendarColor ? String(modelData.calendarColor) : Config.md3.primary
-                        readonly property bool highlighted: activeFocus || ListView.isCurrentItem
+                        readonly property color accentColor: eventObj.calendarColor ? String(eventObj.calendarColor) : Config.md3.primary
+                        readonly property date displayDate: modelData.displayDate
+                        readonly property var eventObj: modelData.eventData
+                        readonly property bool highlighted: ListView.isCurrentItem
                         required property int index
-                        readonly property bool isCompletedTask: modelData.isTask === true && modelData.status === "completed"
+                        readonly property bool isCompletedTask: eventObj.isTask === true && eventObj.status === "completed"
+                        readonly property bool isToday: root.startOfDay(displayDate).getTime() === root.startOfDay(root.todayDate).getTime()
                         required property var modelData
-                        readonly property date startDate: new Date(modelData.start)
+                        readonly property string relativeBadge: root.formatRelativeBadge(displayDate)
 
-                        Accessible.name: qsTr("%1, %2, %3").arg(modelData.title || qsTr("Untitled")).arg(root.formatResultTimeAndDetails(modelData)).arg(modelData.isTask ? qsTr("Task") : modelData.calendarName || qsTr("Calendar"))
+                        Accessible.name: qsTr("%1, %2").arg(eventObj.title || qsTr("Untitled")).arg(root.formatMetadata(eventObj))
                         Accessible.role: Accessible.Button
-                        Layout.fillWidth: true
-                        activeFocusOnTab: true
-                        border.color: activeFocus ? Config.md3.primary : (resultItem.highlighted ? "transparent" : Config.alpha(Config.md3.outline_variant, 0.18))
-                        border.width: activeFocus ? 2 : 1
-                        color: highlighted ? Config.md3.secondary_container : (resultMouse.pressed ? Config.alpha(Config.md3.on_surface, Md3.state.pressed) : resultMouse.containsMouse ? Config.alpha(Config.md3.on_surface, Md3.state.hover) : Config.alpha(Config.md3.surface_container_high, 0.35))
-                        height: 74
-                        radius: Md3.shape.medium
+                        color: highlighted ? Config.md3.secondary_container : (resultTap.pressed ? Config.md3.surface_container_high : resultHover.hovered ? Config.md3.surface_container : "transparent")
+                        height: 58
+                        radius: 12
                         width: ListView.view.width
 
                         Behavior on color {
@@ -760,26 +1062,19 @@ Item {
                             }
                         }
 
-                        Accessible.onPressAction: root.resultSelected(resultItem.modelData)
-                        Keys.onDownPressed: root.moveSelection(1, true)
-                        Keys.onReturnPressed: root.resultSelected(resultItem.modelData)
-                        Keys.onSpacePressed: root.resultSelected(resultItem.modelData)
-                        Keys.onUpPressed: root.moveSelection(-1, true)
-
                         RowLayout {
                             anchors.fill: parent
-                            anchors.leftMargin: 12
-                            anchors.rightMargin: 12
-                            spacing: 14
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 14
+                            spacing: 12
 
-                            // Squircle Date Badge
+                            // Compact date tile
                             Rectangle {
-                                Layout.preferredHeight: 52
-                                Layout.preferredWidth: 48
-                                border.color: Config.alpha(Config.md3.primary, 0.22)
-                                border.width: 1
-                                color: resultItem.highlighted ? Config.alpha(Config.md3.on_secondary_container, 0.12) : Config.alpha(Config.md3.primary, 0.12)
-                                radius: Md3.shape.medium
+                                Layout.alignment: Qt.AlignVCenter
+                                Layout.preferredHeight: 42
+                                Layout.preferredWidth: 42
+                                color: resultItem.isToday ? Config.md3.primary : (resultItem.highlighted ? Config.alpha(Config.md3.on_secondary_container, 0.12) : Config.md3.surface_container_low)
+                                radius: 10
 
                                 Column {
                                     anchors.centerIn: parent
@@ -787,124 +1082,152 @@ Item {
 
                                     Text {
                                         anchors.horizontalCenter: parent.horizontalCenter
-                                        color: resultItem.highlighted ? Config.md3.on_secondary_container : Config.md3.primary
+                                        color: resultItem.isToday ? Config.md3.on_primary : (resultItem.highlighted ? Config.md3.on_secondary_container : Config.md3.on_surface)
                                         font.family: Config.fontName
-                                        font.pixelSize: 19
+                                        font.pixelSize: 15
                                         font.weight: 700
-                                        text: resultItem.startDate.getDate()
+                                        lineHeight: 16
+                                        lineHeightMode: Text.FixedHeight
+                                        text: String(resultItem.displayDate.getDate())
                                     }
                                     Text {
                                         anchors.horizontalCenter: parent.horizontalCenter
-                                        color: resultItem.highlighted ? Config.md3.on_secondary_container : Config.alpha(Config.md3.on_surface, 0.70)
+                                        color: resultItem.isToday ? Config.alpha(Config.md3.on_primary, 0.88) : (resultItem.highlighted ? Config.alpha(Config.md3.on_secondary_container, 0.78) : Config.md3.on_surface_variant)
                                         font.capitalization: Font.AllUppercase
                                         font.family: Config.fontName
-                                        font.letterSpacing: 0.5
-                                        font.pixelSize: 11
-                                        font.weight: 700
-                                        text: Qt.formatDate(resultItem.startDate, "MMM")
+                                        font.letterSpacing: 0.4
+                                        font.pixelSize: 10
+                                        font.weight: 600
+                                        lineHeight: 11
+                                        lineHeightMode: Text.FixedHeight
+                                        text: Qt.formatDate(resultItem.displayDate, "MMM")
                                     }
                                 }
                             }
 
-                            // Middle Content
+                            // Calendar color indicator bar
+                            Rectangle {
+                                Layout.alignment: Qt.AlignVCenter
+                                Layout.preferredHeight: 28
+                                Layout.preferredWidth: 3
+                                color: resultItem.accentColor
+                                radius: 1.5
+                            }
+
+                            // Event title + single-line metadata
                             ColumnLayout {
+                                Layout.alignment: Qt.AlignVCenter
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: 0
-                                spacing: 3
+                                spacing: 2
 
                                 Text {
                                     Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
                                     color: resultItem.highlighted ? Config.md3.on_secondary_container : Config.md3.on_surface
                                     elide: Text.ElideRight
                                     font.family: Config.fontName
-                                    font.letterSpacing: Md3.typeScale.titleSmall.letterSpacing
-                                    font.pixelSize: 15
+                                    font.pixelSize: 14
                                     font.strikeout: resultItem.isCompletedTask
                                     font.weight: 600
-                                    text: resultItem.modelData.title || qsTr("Untitled")
+                                    maximumLineCount: 1
+                                    text: resultItem.eventObj.title || qsTr("Untitled")
                                 }
                                 Text {
                                     Layout.fillWidth: true
-                                    color: Config.md3.on_surface_variant
+                                    Layout.minimumWidth: 0
+                                    color: resultItem.highlighted ? Config.alpha(Config.md3.on_secondary_container, 0.80) : Config.md3.on_surface_variant
                                     elide: Text.ElideRight
                                     font.family: Config.fontName
-                                    font.letterSpacing: Md3.typeScale.bodySmall.letterSpacing
-                                    font.pixelSize: 13
-                                    text: root.formatResultTimeAndDetails(resultItem.modelData)
-                                }
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 6
-
-                                    Rectangle {
-                                        Layout.preferredHeight: 8
-                                        Layout.preferredWidth: 8
-                                        color: resultItem.accentColor
-                                        radius: 4
-                                    }
-                                    Text {
-                                        Layout.fillWidth: true
-                                        color: Config.alpha(Config.md3.on_surface_variant, 0.85)
-                                        elide: Text.ElideRight
-                                        font.family: Config.fontName
-                                        font.pixelSize: 12
-                                        text: resultItem.modelData.isTask ? (resultItem.modelData.taskListName || qsTr("Task")) : (resultItem.modelData.calendarName || qsTr("Calendar")) + (resultItem.modelData.accountName ? (" · " + resultItem.modelData.accountName) : "")
-                                    }
+                                    font.pixelSize: 12
+                                    maximumLineCount: 1
+                                    text: root.formatMetadata(resultItem.eventObj)
                                 }
                             }
 
-                            // Trailing Icon
-                            Md3Icon {
+                            // Trailing indicators & relative badge (all centered on one horizontal axis)
+                            RowLayout {
                                 Layout.alignment: Qt.AlignVCenter
-                                color: resultItem.highlighted ? Config.md3.on_secondary_container : (resultMouse.containsMouse ? Config.md3.primary : Config.alpha(Config.md3.on_surface_variant, 0.6))
-                                name: resultItem.modelData.isTask ? "task_alt" : "event"
-                                size: 20
+                                spacing: 8
 
-                                Behavior on color {
-                                    Md3ColorAnimation {
-                                        role: "state"
+                                Md3Icon {
+                                    Layout.alignment: Qt.AlignVCenter
+                                    Layout.preferredHeight: 16
+                                    Layout.preferredWidth: 16
+                                    color: resultItem.highlighted ? Config.alpha(Config.md3.on_secondary_container, 0.80) : Config.md3.on_surface_variant
+                                    name: "task_alt"
+                                    size: 16
+                                    visible: resultItem.eventObj.isTask === true
+                                }
+                                Md3Icon {
+                                    Layout.alignment: Qt.AlignVCenter
+                                    Layout.preferredHeight: 16
+                                    Layout.preferredWidth: 16
+                                    color: resultItem.highlighted ? Config.alpha(Config.md3.on_secondary_container, 0.74) : Config.alpha(Config.md3.on_surface_variant, 0.75)
+                                    name: "repeat"
+                                    size: 16
+                                    visible: resultItem.modelData.isRecurring === true
+                                }
+                                Rectangle {
+                                    Layout.alignment: Qt.AlignVCenter
+                                    Layout.preferredHeight: 24
+                                    Layout.preferredWidth: Math.max(46, badgeLabel.implicitWidth + 16)
+                                    color: resultItem.isToday ? Config.alpha(Config.md3.primary, Config.lightTheme ? 0.14 : 0.20) : (resultItem.highlighted ? Config.alpha(Config.md3.on_secondary_container, 0.12) : Config.md3.surface_container)
+                                    radius: Md3.shape.full
+                                    visible: resultItem.relativeBadge !== ""
+
+                                    Text {
+                                        id: badgeLabel
+
+                                        anchors.centerIn: parent
+                                        color: resultItem.isToday ? Config.md3.primary : (resultItem.highlighted ? Config.md3.on_secondary_container : Config.md3.on_surface_variant)
+                                        font.family: Config.fontName
+                                        font.pixelSize: 11
+                                        font.weight: 600
+                                        text: resultItem.relativeBadge
                                     }
                                 }
                             }
                         }
-                        MouseArea {
-                            id: resultMouse
+                        HoverHandler {
+                            id: resultHover
 
-                            anchors.fill: parent
                             cursorShape: Qt.PointingHandCursor
-                            hoverEnabled: true
+                        }
+                        TapHandler {
+                            id: resultTap
 
-                            onClicked: root.resultSelected(resultItem.modelData)
+                            onTapped: root.resultSelected(resultItem.eventObj, resultItem.displayDate)
                         }
                     }
                 }
 
-                // Empty State
+                // Clean empty state
                 ColumnLayout {
                     anchors.centerIn: parent
-                    spacing: 12
+                    spacing: 10
                     visible: root.results.length === 0
                     width: Math.max(0, parent.width - 48)
 
                     Rectangle {
                         Layout.alignment: Qt.AlignHCenter
-                        Layout.preferredHeight: 60
-                        Layout.preferredWidth: 60
-                        color: Config.alpha(Config.md3.on_surface, 0.06)
-                        radius: 20
+                        Layout.preferredHeight: 48
+                        Layout.preferredWidth: 48
+                        color: Config.md3.surface_container
+                        radius: 14
 
                         Md3Icon {
                             anchors.centerIn: parent
                             color: Config.md3.on_surface_variant
                             name: "search"
-                            size: 28
+                            size: 24
                         }
                     }
                     Text {
                         Layout.fillWidth: true
                         color: Config.md3.on_surface
                         font.family: Config.fontName
-                        font.pixelSize: Md3.typeScale.titleMedium.size
+                        font.pixelSize: 14
                         font.weight: 600
                         horizontalAlignment: Text.AlignHCenter
                         text: qsTr("No matching events or tasks")
@@ -914,32 +1237,39 @@ Item {
                         Layout.fillWidth: true
                         color: Config.md3.on_surface_variant
                         font.family: Config.fontName
-                        font.pixelSize: Md3.typeScale.bodyMedium.size
+                        font.pixelSize: 12
                         horizontalAlignment: Text.AlignHCenter
-                        text: qsTr("Try another search term or reset your filters.")
+                        text: qsTr("Try another keyword or clear your active filters.")
                         wrapMode: Text.Wrap
                     }
                     Rectangle {
                         Layout.alignment: Qt.AlignHCenter
-                        Layout.preferredHeight: 36
+                        Layout.preferredHeight: 34
                         Layout.preferredWidth: emptyResetText.implicitWidth + 24
-                        border.color: Config.alpha(Config.md3.primary, 0.3)
-                        border.width: 1
-                        color: Config.alpha(Config.md3.primary, 0.12)
+                        Layout.topMargin: 4
+                        color: emptyResetMouse.pressed ? Config.md3.primary : Config.md3.secondary_container
                         radius: Md3.shape.full
                         visible: root.filtersActive
+
+                        Behavior on color {
+                            Md3ColorAnimation {
+                                role: "state"
+                            }
+                        }
 
                         Text {
                             id: emptyResetText
 
                             anchors.centerIn: parent
-                            color: Config.md3.primary
+                            color: emptyResetMouse.pressed ? Config.md3.on_primary : Config.md3.on_secondary_container
                             font.family: Config.fontName
-                            font.pixelSize: 13
+                            font.pixelSize: 12
                             font.weight: 600
                             text: qsTr("Reset filters")
                         }
                         MouseArea {
+                            id: emptyResetMouse
+
                             anchors.fill: parent
                             cursorShape: Qt.PointingHandCursor
                             hoverEnabled: true
@@ -950,208 +1280,221 @@ Item {
                 }
             }
         }
-    }
 
-    // Dismiss overlay for dropdown menus
-    MouseArea {
-        anchors.fill: parent
-        visible: root.accountMenuOpen || root.calendarMenuOpen
-        z: 40
-
-        onClicked: {
-            root.accountMenuOpen = false;
-            root.calendarMenuOpen = false;
-        }
-    }
-
-    // Account Dropdown Menu Shadow
-    ShellShadow {
-        active: root.accountMenuOpen
-        cornerRadius: accountMenuCard.radius
-        level: 3
-        target: accountMenuCard
-        z: 49
-    }
-
-    // Account Dropdown Menu
-    Rectangle {
-        id: accountMenuCard
-
-        border.color: Config.alpha(Config.md3.outline_variant, 0.4)
-        border.width: 1
-        color: Config.md3.surface_container_high
-        height: Math.min(260, accountMenuList.contentHeight + 16)
-        radius: Md3.shape.medium
-        visible: root.accountMenuOpen
-        width: Math.max(220, Math.min(320, accountChip.width))
-        x: Math.max(12, Math.min(root.width - width - 12, accountChip.x + 14))
-        y: Math.min(root.height - height - 12, filterRow.y + filterRow.height + 20)
-        z: 50
-
-        ListView {
-            id: accountMenuList
-
+        // Click-outside overlay inside palette card for dropdown menus
+        MouseArea {
             anchors.fill: parent
-            anchors.margins: 8
-            boundsBehavior: Flickable.StopAtBounds
-            clip: true
-            model: root.accountOptions()
-            spacing: 2
+            visible: root.accountMenuOpen || root.calendarMenuOpen
+            z: 20
 
-            delegate: Rectangle {
-                id: accOptionItem
+            onClicked: root.closeMenus()
+        }
 
-                required property var modelData
-                readonly property bool selected: String(modelData.id || "") === root.selectedAccountId
+        // Account Dropdown Menu
+        ShellShadow {
+            active: root.accountMenuOpen
+            cornerRadius: accountMenuCard.radius
+            level: 3
+            target: accountMenuCard
+            z: 24
+        }
+        Rectangle {
+            id: accountMenuCard
 
-                color: selected ? Config.md3.secondary_container : (accOptMouse.containsMouse ? Config.alpha(Config.md3.on_surface, 0.08) : "transparent")
-                height: 38
-                radius: Md3.shape.small
-                width: ListView.view.width
+            readonly property point chipPos: (root.accountMenuOpen && panelCard.width > 0 && accountChip.width > 0) ? accountChip.mapToItem(panelCard, 0, accountChip.height + 6) : Qt.point(12, 100)
 
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: 10
-                    anchors.rightMargin: 10
-                    spacing: 8
+            border.color: Config.appPopupOutline
+            border.width: 1
+            color: Config.appPopupSurface
+            height: Math.min(240, accountMenuList.contentHeight + 12)
+            radius: 12
+            visible: root.accountMenuOpen
+            width: Math.max(210, Math.min(280, accountChip.width + 40))
+            x: Math.max(12, Math.min(panelCard.width - width - 12, chipPos.x))
+            y: Math.min(panelCard.height - height - 12, chipPos.y)
+            z: 25
 
-                    CalendarProviderIcon {
-                        height: 18
-                        provider: String(accOptionItem.modelData.provider || "google")
-                        tint: accOptionItem.selected ? Config.md3.on_secondary_container : Config.md3.primary
-                        visible: accOptionItem.modelData.provider !== ""
-                        width: 18
+            ListView {
+                id: accountMenuList
+
+                anchors.fill: parent
+                anchors.margins: 6
+                boundsBehavior: Flickable.StopAtBounds
+                clip: true
+                model: root.accountMenuOpen ? root.accountOptions() : []
+                spacing: 2
+
+                delegate: Rectangle {
+                    id: accOptionItem
+
+                    required property var modelData
+                    readonly property bool selected: String(modelData.id || "") === root.selectedAccountId
+
+                    color: selected ? Config.md3.secondary_container : (accOptHover.hovered ? Config.md3.surface_container_highest : "transparent")
+                    height: 36
+                    radius: 8
+                    width: ListView.view.width
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 10
+                        spacing: 8
+
+                        CalendarProviderIcon {
+                            Layout.alignment: Qt.AlignVCenter
+                            Layout.preferredHeight: 16
+                            Layout.preferredWidth: 16
+                            provider: String(accOptionItem.modelData.provider || "google")
+                            tint: accOptionItem.selected ? Config.md3.on_secondary_container : Config.md3.primary
+                            visible: accOptionItem.modelData.provider !== ""
+                        }
+                        Md3Icon {
+                            Layout.alignment: Qt.AlignVCenter
+                            Layout.preferredHeight: 16
+                            Layout.preferredWidth: 16
+                            color: accOptionItem.selected ? Config.md3.on_secondary_container : Config.md3.on_surface_variant
+                            name: "avatar-default-symbolic"
+                            size: 16
+                            visible: accOptionItem.modelData.provider === ""
+                        }
+                        Text {
+                            Layout.alignment: Qt.AlignVCenter
+                            Layout.fillWidth: true
+                            color: accOptionItem.selected ? Config.md3.on_secondary_container : Config.md3.on_surface
+                            elide: Text.ElideRight
+                            font.family: Config.fontName
+                            font.pixelSize: 13
+                            font.weight: accOptionItem.selected ? 600 : 400
+                            text: accOptionItem.modelData.label
+                            verticalAlignment: Text.AlignVCenter
+                        }
+                        Md3Icon {
+                            Layout.alignment: Qt.AlignVCenter
+                            Layout.preferredHeight: 15
+                            Layout.preferredWidth: 15
+                            color: accOptionItem.selected ? Config.md3.on_secondary_container : Config.md3.primary
+                            name: "checkmark-symbolic"
+                            size: 15
+                            visible: accOptionItem.selected
+                        }
                     }
-                    Md3Icon {
-                        color: accOptionItem.selected ? Config.md3.on_secondary_container : Config.md3.on_surface_variant
-                        name: "avatar-default-symbolic"
-                        size: 18
-                        visible: accOptionItem.modelData.provider === ""
-                    }
-                    Text {
-                        Layout.fillWidth: true
-                        color: accOptionItem.selected ? Config.md3.on_secondary_container : Config.md3.on_surface
-                        elide: Text.ElideRight
-                        font.family: Config.fontName
-                        font.pixelSize: 13
-                        font.weight: accOptionItem.selected ? 600 : 400
-                        text: accOptionItem.modelData.label
-                    }
-                    Md3Icon {
-                        color: Config.md3.primary
-                        name: "checkmark-symbolic"
-                        size: 15
-                        visible: accOptionItem.selected
-                        weight: 700
-                    }
-                }
-                MouseArea {
-                    id: accOptMouse
+                    HoverHandler {
+                        id: accOptHover
 
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    hoverEnabled: true
-
-                    onClicked: {
-                        root.selectedAccountId = String(accOptionItem.modelData.id || "");
-                        root.accountMenuOpen = false;
+                        cursorShape: Qt.PointingHandCursor
+                    }
+                    TapHandler {
+                        onTapped: {
+                            root.selectedAccountId = String(accOptionItem.modelData.id || "");
+                            root.accountMenuOpen = false;
+                            queryInput.forceActiveFocus();
+                        }
                     }
                 }
             }
         }
-    }
 
-    // Calendar Dropdown Menu Shadow
-    ShellShadow {
-        active: root.calendarMenuOpen
-        cornerRadius: calendarMenuCard.radius
-        level: 3
-        target: calendarMenuCard
-        z: 49
-    }
+        // Calendar Dropdown Menu
+        ShellShadow {
+            active: root.calendarMenuOpen
+            cornerRadius: calendarMenuCard.radius
+            level: 3
+            target: calendarMenuCard
+            z: 24
+        }
+        Rectangle {
+            id: calendarMenuCard
 
-    // Calendar Dropdown Menu
-    Rectangle {
-        id: calendarMenuCard
+            readonly property point chipPos: (root.calendarMenuOpen && panelCard.width > 0 && calendarChip.width > 0) ? calendarChip.mapToItem(panelCard, 0, calendarChip.height + 6) : Qt.point(12, 100)
 
-        border.color: Config.alpha(Config.md3.outline_variant, 0.4)
-        border.width: 1
-        color: Config.md3.surface_container_high
-        height: Math.min(280, calendarMenuList.contentHeight + 16)
-        radius: Md3.shape.medium
-        visible: root.calendarMenuOpen
-        width: Math.max(220, Math.min(320, calendarChip.width))
-        x: Math.max(12, Math.min(root.width - width - 12, calendarChip.x + 14))
-        y: Math.min(root.height - height - 12, filterRow.y + filterRow.height + 20)
-        z: 50
+            border.color: Config.appPopupOutline
+            border.width: 1
+            color: Config.appPopupSurface
+            height: Math.min(260, calendarMenuList.contentHeight + 12)
+            radius: 12
+            visible: root.calendarMenuOpen
+            width: Math.max(210, Math.min(290, calendarChip.width + 40))
+            x: Math.max(12, Math.min(panelCard.width - width - 12, chipPos.x))
+            y: Math.min(panelCard.height - height - 12, chipPos.y)
+            z: 25
 
-        ListView {
-            id: calendarMenuList
+            ListView {
+                id: calendarMenuList
 
-            anchors.fill: parent
-            anchors.margins: 8
-            boundsBehavior: Flickable.StopAtBounds
-            clip: true
-            model: root.calendarOptions()
-            spacing: 2
+                anchors.fill: parent
+                anchors.margins: 6
+                boundsBehavior: Flickable.StopAtBounds
+                clip: true
+                model: root.calendarMenuOpen ? root.calendarOptions() : []
+                spacing: 2
 
-            delegate: Rectangle {
-                id: calOptionItem
+                delegate: Rectangle {
+                    id: calOptionItem
 
-                required property var modelData
-                readonly property bool selected: String(modelData.id || "") === root.selectedCalendarId
+                    required property var modelData
+                    readonly property bool selected: String(modelData.id || "") === root.selectedCalendarId
 
-                color: selected ? Config.md3.secondary_container : (calOptMouse.containsMouse ? Config.alpha(Config.md3.on_surface, 0.08) : "transparent")
-                height: 38
-                radius: Md3.shape.small
-                width: ListView.view.width
+                    color: selected ? Config.md3.secondary_container : (calOptHover.hovered ? Config.md3.surface_container_highest : "transparent")
+                    height: 36
+                    radius: 8
+                    width: ListView.view.width
 
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: 10
-                    anchors.rightMargin: 10
-                    spacing: 8
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 10
+                        spacing: 8
 
-                    Rectangle {
-                        Layout.preferredHeight: 10
-                        Layout.preferredWidth: 10
-                        color: calOptionItem.modelData.color !== "" ? calOptionItem.modelData.color : Config.md3.primary
-                        radius: 5
-                        visible: calOptionItem.modelData.id !== ""
+                        Rectangle {
+                            Layout.alignment: Qt.AlignVCenter
+                            Layout.preferredHeight: 10
+                            Layout.preferredWidth: 10
+                            color: calOptionItem.modelData.color !== "" ? calOptionItem.modelData.color : Config.md3.primary
+                            radius: 3
+                            visible: calOptionItem.modelData.id !== ""
+                        }
+                        Md3Icon {
+                            Layout.alignment: Qt.AlignVCenter
+                            Layout.preferredHeight: 16
+                            Layout.preferredWidth: 16
+                            color: calOptionItem.selected ? Config.md3.on_secondary_container : Config.md3.on_surface_variant
+                            name: "calendar_month"
+                            size: 16
+                            visible: calOptionItem.modelData.id === ""
+                        }
+                        Text {
+                            Layout.alignment: Qt.AlignVCenter
+                            Layout.fillWidth: true
+                            color: calOptionItem.selected ? Config.md3.on_secondary_container : Config.md3.on_surface
+                            elide: Text.ElideRight
+                            font.family: Config.fontName
+                            font.pixelSize: 13
+                            font.weight: calOptionItem.selected ? 600 : 400
+                            text: calOptionItem.modelData.label
+                            verticalAlignment: Text.AlignVCenter
+                        }
+                        Md3Icon {
+                            Layout.alignment: Qt.AlignVCenter
+                            Layout.preferredHeight: 15
+                            Layout.preferredWidth: 15
+                            color: calOptionItem.selected ? Config.md3.on_secondary_container : Config.md3.primary
+                            name: "checkmark-symbolic"
+                            size: 15
+                            visible: calOptionItem.selected
+                        }
                     }
-                    Md3Icon {
-                        color: calOptionItem.selected ? Config.md3.on_secondary_container : Config.md3.on_surface_variant
-                        name: "x-office-calendar-symbolic"
-                        size: 18
-                        visible: calOptionItem.modelData.id === ""
-                    }
-                    Text {
-                        Layout.fillWidth: true
-                        color: calOptionItem.selected ? Config.md3.on_secondary_container : Config.md3.on_surface
-                        elide: Text.ElideRight
-                        font.family: Config.fontName
-                        font.pixelSize: 13
-                        font.weight: calOptionItem.selected ? 600 : 400
-                        text: calOptionItem.modelData.label
-                    }
-                    Md3Icon {
-                        color: Config.md3.primary
-                        name: "checkmark-symbolic"
-                        size: 15
-                        visible: calOptionItem.selected
-                        weight: 700
-                    }
-                }
-                MouseArea {
-                    id: calOptMouse
+                    HoverHandler {
+                        id: calOptHover
 
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    hoverEnabled: true
-
-                    onClicked: {
-                        root.selectedCalendarId = String(calOptionItem.modelData.id || "");
-                        root.calendarMenuOpen = false;
+                        cursorShape: Qt.PointingHandCursor
+                    }
+                    TapHandler {
+                        onTapped: {
+                            root.selectedCalendarId = String(calOptionItem.modelData.id || "");
+                            root.calendarMenuOpen = false;
+                            queryInput.forceActiveFocus();
+                        }
                     }
                 }
             }

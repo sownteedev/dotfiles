@@ -10,6 +10,48 @@ QtObject {
     id: root
 
     property bool accountActionBusy: false
+    property var accountAuthAttempt: null
+    property Component accountAuthComponent: Component {
+        Socket {
+            id: authSocket
+
+            required property var attempt
+            property bool sent: false
+
+            connected: false
+            path: root.socketPath
+
+            parser: SplitParser {
+                splitMarker: "\n"
+
+                onRead: line => root.handleAccountAuthResponse(authSocket.attempt.id, line)
+            }
+
+            onConnectionStateChanged: {
+                if (connected && !sent) {
+                    sent = true;
+                    write(JSON.stringify({
+                        "id": attempt.id,
+                        "method": attempt.method,
+                        "params": attempt.params
+                    }) + "\n");
+                    flush();
+                } else if (!connected && sent) {
+                    root.finishAccountAuth(attempt.id, null, qsTr("Calendar authentication connection closed. Please try again."));
+                }
+            }
+            onError: error => root.finishAccountAuth(attempt.id, null, qsTr("Calendar authentication connection failed. Please try again."))
+        }
+    }
+    property var accountAuthSocket: null
+    property Timer accountAuthTimeout: Timer {
+        interval: root.requestTimeoutMs
+
+        onTriggered: {
+            if (root.accountAuthAttempt)
+                root.finishAccountAuth(root.accountAuthAttempt.id, null, qsTr("Sign-in timed out. Please try again."));
+        }
+    }
     property bool accountCheckPending: false
     property var accounts: []
     property int activeConsumers: 0
@@ -18,6 +60,7 @@ QtObject {
     readonly property bool backendConnected: requestSocket.connected
     readonly property var calendarAppEvents: allEvents.concat(taskEvents, Config.calendarShowLocalTasks ? localTaskEvents : [])
     property var calendars: []
+    readonly property bool canCancelAccountAction: !accountActionBusy || accountAuthAttempt !== null
     readonly property string connectedAccount: accounts.length > 0 ? String(accounts[0].email || accounts[0].displayName || "") : ""
     property Timer connectionRetry: Timer {
         interval: 500
@@ -78,6 +121,8 @@ QtObject {
     property string daemonStatus: "starting"
     readonly property string daemonUnit: "sownteeshell-calendar.service"
     property bool eventActionBusy: false
+    property var fetchBatch: null
+    property int fetchGeneration: 0
     property int fetchInFlight: 0
     property Timer idleReleaseTimer: Timer {
         interval: 30000
@@ -88,16 +133,18 @@ QtObject {
     property bool idleReleased: false
     property bool initialLoaded: false
     readonly property bool isLoading: fetchInFlight > 0 || syncBusy || accountActionBusy
+    property real lastAutoSyncMs: 0
     property string lastError: ""
     property date lastEventsUpdated
     property date lastSuccessfulSyncAt
     readonly property var localTaskEvents: buildLocalTaskEvents(LocalTaskService.tasks)
     property int nextRequestId: 1
     property var pendingRequests: ({})
+    property var rawCalendars: []
     property var rawEvents: []
     readonly property bool ready: requestSocket.connected && initialLoaded
     property Timer refreshDebounce: Timer {
-        interval: 120
+        interval: 300
         repeat: false
 
         onTriggered: root.fetchAll()
@@ -227,7 +274,7 @@ QtObject {
         if (accountActionBusy)
             return;
         accountActionBusy = true;
-        sendRequest("accounts.google.add", {
+        sendAccountAuthRequest("accounts.google.add", {
             "clientId": String(clientId || "").trim(),
             "clientSecret": String(clientSecret || "").trim()
         }, result => {
@@ -272,7 +319,7 @@ QtObject {
         if (accountActionBusy)
             return;
         accountActionBusy = true;
-        sendRequest("accounts.microsoft.add", {
+        sendAccountAuthRequest("accounts.microsoft.add", {
             "clientId": String(clientId || "").trim(),
             "tenant": String(tenant || "common").trim() || "common"
         }, result => {
@@ -302,14 +349,14 @@ QtObject {
         accounts = nextAccounts;
 
         var nextCalendars = [];
-        for (var calendarIndex = 0; calendarIndex < calendars.length; ++calendarIndex) {
-            if (String(calendars[calendarIndex].accountId || "") !== accountId)
-                nextCalendars.push(calendars[calendarIndex]);
+        for (var calendarIndex = 0; calendarIndex < rawCalendars.length; ++calendarIndex) {
+            if (String(rawCalendars[calendarIndex].accountId || "") !== accountId)
+                nextCalendars.push(rawCalendars[calendarIndex]);
         }
         var addedCalendars = Config.listOrEmpty(result.calendars);
         for (var addedIndex = 0; addedIndex < addedCalendars.length; ++addedIndex)
             nextCalendars.push(addedCalendars[addedIndex]);
-        calendars = nextCalendars;
+        rawCalendars = nextCalendars;
         rebuildDecoratedData();
     }
     function buildEventDraft(title, startDate, endDate, startTime, endTime, allDay, location, description, recurrence, reminderMinutes, availability, visibility, useDefaultReminder) {
@@ -392,12 +439,20 @@ QtObject {
         }
         return result;
     }
+    function cancelAccountAuthentication() {
+        if (accountAuthAttempt)
+            finishAccountAuth(accountAuthAttempt.id, null, "", true);
+    }
     function checkAccountConnections() {
         accountCheckPending = true;
         if (ready) {
             accountCheckPending = false;
-            if (accounts.length > 0)
+            var nowMs = Date.now();
+            var recentSync = lastSuccessfulSyncAt && !isNaN(lastSuccessfulSyncAt.getTime()) && (nowMs - lastSuccessfulSyncAt.getTime()) < 60000;
+            if (accounts.length > 0 && !syncBusy && !recentSync && (nowMs - lastAutoSyncMs) >= 60000) {
+                lastAutoSyncMs = nowMs;
                 syncNow();
+            }
         }
     }
     function createEvent(calendarId, title, startDate, endDate, startTime, endTime, allDay, location, description, recurrence, reminderMinutes, callback, availability, visibility, useDefaultReminder) {
@@ -620,8 +675,10 @@ QtObject {
             if (entry && entry.failure)
                 entry.failure(message);
         }
+        fetchGeneration += 1;
+        fetchBatch = null;
         fetchInFlight = 0;
-        accountActionBusy = false;
+        accountActionBusy = accountAuthAttempt !== null;
         eventActionBusy = false;
         syncRequestPending = false;
         syncingAccounts = ({});
@@ -637,33 +694,63 @@ QtObject {
             return;
         }
 
+        refreshDebounce.stop();
         refreshPending = false;
         lastError = "";
+        fetchGeneration += 1;
+        var generation = fetchGeneration;
+        fetchBatch = {
+            "accounts": null,
+            "calendars": null,
+            "events": null,
+            "generation": generation,
+            "tasks": null
+        };
         fetchInFlight = 4;
         sendRequest("tasks.list", {}, result => {
-            taskSnapshots = Config.listOrEmpty(result);
-            rebuildDecoratedData();
-            finishFetch();
-        }, message => finishFetch());
+            if (fetchBatch && fetchBatch.generation === generation)
+                fetchBatch.tasks = Config.listOrEmpty(result);
+            finishFetch(generation);
+        }, message => finishFetch(generation));
         sendRequest("accounts.list", {}, result => {
-            accounts = Config.listOrEmpty(result);
-            updateLastSuccessfulSync();
-            rebuildDecoratedData();
-            finishFetch();
-        }, message => finishFetch());
+            if (fetchBatch && fetchBatch.generation === generation)
+                fetchBatch.accounts = Config.listOrEmpty(result);
+            finishFetch(generation);
+        }, message => finishFetch(generation));
         sendRequest("calendars.list", {}, result => {
-            calendars = Config.listOrEmpty(result);
-            rebuildDecoratedData();
-            finishFetch();
-        }, message => finishFetch());
+            if (fetchBatch && fetchBatch.generation === generation)
+                fetchBatch.calendars = Config.listOrEmpty(result);
+            finishFetch(generation);
+        }, message => finishFetch(generation));
         sendRequest("events.list", {
             "visibleOnly": false
         }, result => {
-            rawEvents = Config.listOrEmpty(result);
-            lastEventsUpdated = new Date();
-            rebuildDecoratedData();
-            finishFetch();
-        }, message => finishFetch());
+            if (fetchBatch && fetchBatch.generation === generation)
+                fetchBatch.events = Config.listOrEmpty(result);
+            finishFetch(generation);
+        }, message => finishFetch(generation));
+    }
+    function finishAccountAuth(attemptId, result, message, cancelled) {
+        var attempt = accountAuthAttempt;
+        if (!attempt || attempt.id !== attemptId)
+            return;
+        accountAuthAttempt = null;
+        accountAuthTimeout.stop();
+        var socket = accountAuthSocket;
+        accountAuthSocket = null;
+        if (socket) {
+            socket.connected = false;
+            socket.destroy();
+        }
+        accountActionBusy = false;
+        if (cancelled)
+            return;
+        if (message) {
+            if (attempt.failure)
+                attempt.failure(message);
+        } else if (attempt.success) {
+            attempt.success(result);
+        }
     }
     function finishEventAction(operation, success, message, callback) {
         eventActionBusy = false;
@@ -673,10 +760,30 @@ QtObject {
         if (callback)
             callback(success, message);
     }
-    function finishFetch() {
+    function finishFetch(generation) {
+        if (generation !== undefined && generation !== fetchGeneration)
+            return;
         fetchInFlight = Math.max(0, fetchInFlight - 1);
         if (fetchInFlight !== 0)
             return;
+        var batch = fetchBatch;
+        fetchBatch = null;
+        if (batch) {
+            if (batch.tasks !== null)
+                taskSnapshots = batch.tasks;
+            if (batch.calendars !== null)
+                rawCalendars = batch.calendars;
+            if (batch.events !== null) {
+                rawEvents = batch.events;
+                lastEventsUpdated = new Date();
+            }
+            if (batch.accounts !== null) {
+                if (!jsonEqual(accounts, batch.accounts))
+                    accounts = batch.accounts;
+                updateLastSuccessfulSync();
+            }
+            rebuildDecoratedData();
+        }
         initialLoaded = true;
         daemonStatus = "ready";
         if (accountCheckPending)
@@ -704,17 +811,35 @@ QtObject {
         }
         return result;
     }
+    function handleAccountAuthResponse(attemptId, line) {
+        if (!accountAuthAttempt || accountAuthAttempt.id !== attemptId)
+            return;
+        var response;
+        try {
+            response = JSON.parse(String(line));
+        } catch (error) {
+            finishAccountAuth(attemptId, null, qsTr("Calendar backend returned invalid data."));
+            return;
+        }
+        if (String(response.id) !== attemptId)
+            return;
+        finishAccountAuth(attemptId, response.ok === true ? response.result : null, response.ok === true ? "" : String(response.error && response.error.message || qsTr("Could not connect this account.")));
+    }
     function handleDaemonEvent(event) {
         if (!event)
             return;
         if (event.topic === "sync") {
             var accountId = String(event.accountId || "");
             var nextSyncing = Object.assign({}, syncingAccounts);
-            if (event.kind === "started" && accountId !== "")
+            if (event.kind === "started" && accountId !== "") {
                 nextSyncing[accountId] = true;
-            else if ((event.kind === "completed" || event.kind === "failed") && accountId !== "")
+                syncingAccounts = nextSyncing;
+                return;
+            }
+            if ((event.kind === "completed" || event.kind === "failed") && accountId !== "") {
                 delete nextSyncing[accountId];
-            syncingAccounts = nextSyncing;
+                syncingAccounts = nextSyncing;
+            }
         }
         refreshDebounce.restart();
     }
@@ -799,6 +924,13 @@ QtObject {
             finishEventAction("import-ics", false, message, callback);
         });
     }
+    function jsonEqual(first, second) {
+        try {
+            return JSON.stringify(first) === JSON.stringify(second);
+        } catch (error) {
+            return false;
+        }
+    }
     function localDateParts(value) {
         if (value instanceof Date && !isNaN(value.getTime())) {
             return [value.getFullYear(), value.getMonth(), value.getDate()];
@@ -836,9 +968,9 @@ QtObject {
 
         var calendarMap = {};
         var decoratedCalendars = [];
-        for (var calendarIndex = 0; calendarIndex < calendars.length; ++calendarIndex) {
-            var sourceCalendar = calendars[calendarIndex];
-            if (sourceCalendar.isTaskList)
+        for (var calendarIndex = 0; calendarIndex < rawCalendars.length; ++calendarIndex) {
+            var sourceCalendar = rawCalendars[calendarIndex];
+            if (!sourceCalendar || sourceCalendar.isTaskList)
                 continue;
             var sourceAccount = accountMap[String(sourceCalendar.accountId || "")] || null;
             var decoratedCalendar = Object.assign({}, sourceCalendar, {
@@ -901,8 +1033,10 @@ QtObject {
                 });
             }
         }
-        calendars = decoratedCalendars;
-        taskEvents = decoratedTasks;
+        if (!jsonEqual(calendars, decoratedCalendars))
+            calendars = decoratedCalendars;
+        if (!jsonEqual(taskEvents, decoratedTasks))
+            taskEvents = decoratedTasks;
 
         var decoratedEvents = [];
         for (var eventIndex = 0; eventIndex < rawEvents.length; ++eventIndex) {
@@ -917,13 +1051,14 @@ QtObject {
                 "readOnly": eventCalendar ? eventCalendar.readOnly === true : false
             }));
         }
-        allEvents = decoratedEvents;
+        if (!jsonEqual(allEvents, decoratedEvents))
+            allEvents = decoratedEvents;
     }
     function reconnectGoogle(accountId, callback) {
         if (accountActionBusy)
             return;
         accountActionBusy = true;
-        sendRequest("accounts.google.reconnect", {
+        sendAccountAuthRequest("accounts.google.reconnect", {
             "accountId": String(accountId || "").trim()
         }, result => {
             accountActionBusy = false;
@@ -981,7 +1116,11 @@ QtObject {
         initialLoaded = false;
         syncRequestPending = false;
         syncingAccounts = ({});
+        fetchGeneration += 1;
+        fetchBatch = null;
+        lastAutoSyncMs = 0;
         accounts = [];
+        rawCalendars = [];
         calendars = [];
         rawEvents = [];
         allEvents = [];
@@ -1018,6 +1157,25 @@ QtObject {
         if (idleReleased && activeConsumers === 0)
             return;
         connectionRetry.restart();
+    }
+    function sendAccountAuthRequest(method, params, success, failure) {
+        var attempt = {
+            "id": "auth-" + String(nextRequestId++),
+            "method": method,
+            "params": params,
+            "success": success,
+            "failure": failure
+        };
+        accountAuthAttempt = attempt;
+        accountAuthSocket = accountAuthComponent.createObject(root, {
+            "attempt": attempt
+        });
+        if (!accountAuthSocket) {
+            finishAccountAuth(attempt.id, null, qsTr("Could not start sign-in. Please try again."));
+            return;
+        }
+        accountAuthTimeout.restart();
+        accountAuthSocket.connected = true;
     }
     function sendRequest(method, params, success, failure) {
         if (!requestSocket.connected) {
@@ -1065,13 +1223,13 @@ QtObject {
             return;
         }
         var nextCalendars = [];
-        for (var index = 0; index < calendars.length; ++index) {
-            var calendar = calendars[index];
+        for (var index = 0; index < rawCalendars.length; ++index) {
+            var calendar = rawCalendars[index];
             nextCalendars.push(String(calendar.id || "") === wanted ? Object.assign({}, calendar, {
                 "visible": visible === true
             }) : calendar);
         }
-        calendars = nextCalendars;
+        rawCalendars = nextCalendars;
         rebuildDecoratedData();
         sendRequest("calendars.setVisible", {
             "calendarId": wanted,
@@ -1102,6 +1260,8 @@ QtObject {
         }
         sendRequest("sync.now", params, result => {
             finishSyncRequest(params.accountId);
+            if (!params.accountId)
+                lastAutoSyncMs = Date.now();
             var reports = result ? Config.listOrEmpty(result.accounts) : [];
             var report = reports.length === 1 ? reports[0] : null;
             var account = String(accountId || "") !== "" ? accounts.find(item => String(item.id || "") === String(accountId)) : null;
@@ -1109,7 +1269,7 @@ QtObject {
                 reconnectGoogle(account.id);
                 return;
             }
-            fetchAll();
+            refreshDebounce.restart();
         }, message => finishSyncRequest(params.accountId));
     }
     function taskAccountColor(accountId) {
@@ -1188,6 +1348,7 @@ QtObject {
     }
 
     Component.onDestruction: {
+        cancelAccountAuthentication();
         idleReleaseTimer.stop();
         requestTimeoutSweep.stop();
         pendingRequests = ({});

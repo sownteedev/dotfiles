@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="umbriel_screen_capture_v1">
+  <interface name="umbriel_screen_capture_manager_v1" version="2">
+    <description summary="Umbriel region capture client">
+      Only region requests are sent, with a null toplevel and no initial rectangle.
+    </description>
+    <enum name="kind">
+      <entry name="region" value="3"/>
+    </enum>
+    <request name="destroy" type="destructor"/>
+    <request name="capture">
+      <arg name="serial" type="uint"/>
+      <arg name="kind" type="uint" enum="kind"/>
+      <arg name="output" type="string"/>
+      <arg name="toplevel" type="object" interface="ext_foreign_toplevel_handle_v1" allow-null="true"/>
+      <arg name="confirm" type="uint"/>
+      <arg name="freeze" type="uint"/>
+      <arg name="x" type="int"/>
+      <arg name="y" type="int"/>
+      <arg name="width" type="int"/>
+      <arg name="height" type="int"/>
+    </request>
+    <request name="release"/>
+    <event name="frame">
+      <arg name="serial" type="uint"/>
+      <arg name="output" type="string"/>
+      <arg name="width" type="uint"/>
+      <arg name="height" type="uint"/>
+    </event>
+    <event name="cursor">
+      <arg name="serial" type="uint"/>
+      <arg name="fd" type="fd"/>
+      <arg name="x" type="int"/>
+      <arg name="y" type="int"/>
+      <arg name="width" type="uint"/>
+      <arg name="height" type="uint"/>
+    </event>
+    <enum name="action">
+      <entry name="default" value="0"/>
+      <entry name="copy" value="1"/>
+      <entry name="save" value="2"/>
+    </enum>
+    <event name="ready">
+      <arg name="serial" type="uint"/>
+      <arg name="fd" type="fd"/>
+      <arg name="action" type="uint" enum="action"/>
+    </event>
+    <event name="color">
+      <arg name="serial" type="uint"/>
+      <arg name="rgb" type="uint"/>
+    </event>
+    <event name="cancelled"><arg name="serial" type="uint"/></event>
+    <event name="failed"><arg name="serial" type="uint"/></event>
+    <event name="region">
+      <arg name="serial" type="uint"/>
+      <arg name="x" type="int"/>
+      <arg name="y" type="int"/>
+      <arg name="width" type="int"/>
+      <arg name="height" type="int"/>
+    </event>
+    <enum name="region_modifier" since="2">
+      <entry name="none" value="0"/>
+      <entry name="super" value="1"/>
+      <entry name="ctrl" value="2"/>
+      <entry name="alt" value="3"/>
+      <entry name="shift" value="4"/>
+      <entry name="space" value="5"/>
+    </enum>
+    <request name="capture_region" since="2">
+      <arg name="serial" type="uint"/>
+      <arg name="confirm" type="uint"/>
+      <arg name="freeze" type="uint"/>
+      <arg name="x" type="int"/>
+      <arg name="y" type="int"/>
+      <arg name="width" type="int"/>
+      <arg name="height" type="int"/>
+      <arg name="modifier" type="uint" enum="region_modifier"/>
+      <arg name="border_width" type="fixed"/>
+      <arg name="dim_opacity" type="fixed"/>
+      <arg name="show_hint" type="uint"/>
+      <arg name="show_dimensions" type="uint"/>
+    </request>
+  </interface>
+</protocol>

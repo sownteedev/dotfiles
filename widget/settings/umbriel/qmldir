@@ -1,0 +1,11 @@
+OptionRow 1.0 OptionRow.qml
+DotfileReview 1.0 DotfileReview.qml
+TitleBarButtons 1.0 TitleBarButtons.qml
+FullscreenTypes 1.0 FullscreenTypes.qml
+Sections 1.0 Sections.qml
+SchemaSummary 1.0 SchemaSummary.qml
+UmbrielPage 1.0 UmbrielPage.qml
+RecordPanel 1.0 RecordPanel.qml
+RecordEditor 1.0 RecordEditor.qml
+RecordField 1.0 RecordField.qml
+ChordRecorder 1.0 ChordRecorder.qml

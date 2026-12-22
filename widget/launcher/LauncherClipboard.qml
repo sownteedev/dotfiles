@@ -176,40 +176,11 @@ Item {
             kind: isFolder ? "folder" : "file",
             title: pathName(path),
             subtitle: (isFolder ? qsTr("Folder · %1") : qsTr("File · %1")).arg(path),
-            iconName: isFolder ? "folder-symbolic" : fileIcon(sourcePath),
+            iconName: isFolder ? "folder-symbolic" : "",
             isFileImage: !isFolder && isImageFile(sourcePath),
             isVideo: !isFolder && isVideoFile(sourcePath),
             sourcePath: sourcePath
         };
-    }
-    function fileIcon(path) {
-        var extension = String(path || "").split(".").pop().toLowerCase();
-        var icons = {
-            png: "image-x-generic-symbolic",
-            jpg: "image-x-generic-symbolic",
-            jpeg: "image-x-generic-symbolic",
-            avif: "image-x-generic-symbolic",
-            bmp: "image-x-generic-symbolic",
-            gif: "image-x-generic-symbolic",
-            webp: "image-x-generic-symbolic",
-            svg: "image-x-generic-symbolic",
-            mp4: "video-x-generic-symbolic",
-            mkv: "video-x-generic-symbolic",
-            mov: "video-x-generic-symbolic",
-            webm: "video-x-generic-symbolic",
-            m4v: "video-x-generic-symbolic",
-            mpeg: "video-x-generic-symbolic",
-            mpg: "video-x-generic-symbolic",
-            mp3: "audio-x-generic-symbolic",
-            flac: "audio-x-generic-symbolic",
-            wav: "audio-x-generic-symbolic",
-            ogg: "audio-x-generic-symbolic",
-            pdf: "document-send-symbolic",
-            zip: "package-x-generic-symbolic",
-            rar: "package-x-generic-symbolic",
-            "7z": "package-x-generic-symbolic"
-        };
-        return icons[extension] || "text-x-generic-symbolic";
     }
     function firstNonEmptyLine(text) {
         var lines = String(text || "").split(/\r?\n/);

@@ -19,7 +19,7 @@ Rectangle {
     readonly property date monthStart: new Date(monthDate.getFullYear(), monthDate.getMonth(), 1)
     property date now: new Date()
     property date selectedDate: new Date()
-    readonly property real weekdayHeaderHeight: 42
+    readonly property real weekdayHeaderHeight: 36
 
     signal createRequested(var value, var anchorRect)
     signal daySelected(var value)
@@ -153,8 +153,8 @@ Rectangle {
     }
 
     clip: true
-    color: Config.alpha(Config.md3.surface_container_low, Config.lightTheme ? 0.72 : 0.34)
-    radius: 22
+    color: "transparent"
+    radius: 0
 
     Timer {
         interval: 60000
@@ -167,9 +167,10 @@ Rectangle {
     Column {
         anchors.fill: parent
 
-        Item {
+        Rectangle {
             id: weekdayHeader
 
+            color: Config.md3.surface_container_lowest
             height: root.weekdayHeaderHeight
             width: parent.width
 
@@ -190,8 +191,8 @@ Rectangle {
                             color: index >= 5 ? Config.md3.tertiary : Config.md3.on_surface_variant
                             font.capitalization: Font.AllUppercase
                             font.family: Config.fontName
-                            font.letterSpacing: Md3.typeScale.labelMedium.letterSpacing
-                            font.pixelSize: Md3.typeScale.labelMedium.size
+                            font.letterSpacing: 0.7
+                            font.pixelSize: 11
                             font.weight: 600
                             text: Qt.formatDate(root.addDays(root.gridStart, index), "ddd")
                         }
@@ -200,7 +201,7 @@ Rectangle {
             }
             Rectangle {
                 anchors.bottom: parent.bottom
-                color: Config.alpha(Config.md3.on_surface, 0.08)
+                color: Config.alpha(Config.md3.outline_variant, Config.lightTheme ? 0.44 : 0.32)
                 height: 1
                 width: parent.width
             }
@@ -234,7 +235,7 @@ Rectangle {
 
                     Accessible.name: Config.calendarShowLunar ? qsTr("%1, lunar %2").arg(Qt.formatDate(modelData.date, Qt.DefaultLocaleLongDate)).arg(dayCell.lunarLabel) : Qt.formatDate(modelData.date, Qt.DefaultLocaleLongDate)
                     Accessible.role: Accessible.Button
-                    color: selected ? Config.alpha(Config.md3.primary, Config.lightTheme ? 0.08 : 0.12) : dayMouse.containsMouse ? Config.alpha(Config.md3.on_surface, 0.035) : "transparent"
+                    color: selected ? Config.alpha(Config.md3.primary, Config.lightTheme ? 0.09 : 0.12) : dayMouse.containsMouse ? Config.md3.surface_container_low : modelData.inMonth ? "transparent" : Config.alpha(Config.md3.surface_container_lowest, 0.55)
                     height: monthGrid.height / 6
                     width: monthGrid.width / 7
 
@@ -246,13 +247,13 @@ Rectangle {
 
                     Rectangle {
                         anchors.bottom: parent.bottom
-                        color: Config.alpha(Config.md3.on_surface, 0.065)
+                        color: Config.alpha(Config.md3.outline_variant, Config.lightTheme ? 0.36 : 0.26)
                         height: 1
                         width: parent.width
                     }
                     Rectangle {
                         anchors.right: parent.right
-                        color: Config.alpha(Config.md3.on_surface, 0.065)
+                        color: Config.alpha(Config.md3.outline_variant, Config.lightTheme ? 0.36 : 0.26)
                         height: parent.height
                         width: 1
                     }
@@ -280,37 +281,39 @@ Rectangle {
                         anchors.left: parent.left
                         anchors.right: parent.right
                         anchors.top: parent.top
-                        anchors.topMargin: 5
-                        height: 28
+                        anchors.topMargin: 6
+                        height: 26
 
                         Row {
-                            anchors.centerIn: parent
-                            spacing: 5
+                            anchors.left: parent.left
+                            anchors.leftMargin: 8
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 6
 
                             Rectangle {
                                 color: dayCell.today ? Config.md3.primary : dayCell.selected ? Config.alpha(Config.md3.primary, 0.16) : "transparent"
-                                height: 28
-                                radius: 14
-                                width: 28
+                                height: 24
+                                radius: 12
+                                width: 24
 
                                 Text {
                                     anchors.centerIn: parent
-                                    color: dayCell.today ? Config.md3.on_primary : dayCell.modelData.inMonth ? Config.md3.on_surface : Config.alpha(Config.md3.on_surface, 0.34)
+                                    color: dayCell.today ? Config.md3.on_primary : dayCell.modelData.inMonth ? Config.md3.on_surface : Config.alpha(Config.md3.on_surface, 0.36)
                                     font.family: Config.fontName
                                     font.letterSpacing: Md3.typeScale.labelMedium.letterSpacing
-                                    font.pixelSize: Md3.typeScale.labelMedium.size
-                                    font.weight: dayCell.today || dayCell.selected ? 600 : Md3.typeScale.labelMedium.weight
+                                    font.pixelSize: 12
+                                    font.weight: dayCell.today || dayCell.selected ? 600 : 500
                                     text: dayCell.modelData.date.getDate()
                                 }
                             }
                             Text {
+                                anchors.verticalCenter: parent.verticalCenter
                                 color: dayCell.lunarSpecial ? Config.md3.tertiary : dayCell.modelData.inMonth ? Config.md3.on_surface_variant : Config.alpha(Config.md3.on_surface_variant, 0.42)
                                 font.family: Config.fontName
                                 font.letterSpacing: Md3.typeScale.labelSmall.letterSpacing
                                 font.pixelSize: Math.max(10, Md3.typeScale.labelSmall.size - 1)
                                 font.weight: dayCell.lunarSpecial ? Font.DemiBold : Md3.typeScale.labelSmall.weight
                                 text: dayCell.lunarLabel
-                                verticalAlignment: Text.AlignVCenter
                                 visible: Config.calendarShowLunar
                             }
                         }
@@ -339,9 +342,11 @@ Rectangle {
                                 readonly property bool isCompletedTask: eventChip.modelData.isTask === true && eventChip.modelData.status === "completed"
                                 required property var modelData
 
-                                color: eventMouse.containsMouse ? Config.alpha(accentColor, Config.lightTheme ? (eventChip.isCompletedTask ? 0.2 : 0.28) : (eventChip.isCompletedTask ? 0.3 : 0.4)) : Config.alpha(accentColor, Config.lightTheme ? (eventChip.isCompletedTask ? 0.12 : 0.18) : (eventChip.isCompletedTask ? 0.2 : 0.28))
+                                border.color: Config.alpha(accentColor, eventMouse.containsMouse ? 0.52 : 0.30)
+                                border.width: 1
+                                color: eventMouse.containsMouse ? Config.alpha(accentColor, Config.lightTheme ? (eventChip.isCompletedTask ? 0.18 : 0.26) : (eventChip.isCompletedTask ? 0.24 : 0.34)) : Config.alpha(accentColor, Config.lightTheme ? (eventChip.isCompletedTask ? 0.11 : 0.16) : (eventChip.isCompletedTask ? 0.16 : 0.24))
                                 height: 23
-                                radius: 7
+                                radius: 6
                                 width: eventColumn.width
 
                                 Behavior on color {
@@ -462,8 +467,7 @@ Rectangle {
 
         Rectangle {
             anchors.fill: parent
-            color: Config.alpha(Config.md3.surface, Config.lightTheme ? 0.78 : 0.64)
-            radius: 22
+            color: Config.md3.surface
         }
         Column {
             anchors.centerIn: parent

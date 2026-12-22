@@ -10,51 +10,6 @@ QtObject {
 
     property string activeFilePickerRequestId: ""
     property var activeFilePickerTarget: null
-    property var animationSettings: ({
-            "enabled": true,
-            "slowdown": 1,
-            "entries": []
-        })
-    property var behaviorSettings: ({
-            "showHotkeyOverlayAtStartup": false,
-            "preferNoCsd": true,
-            "screenshotSavingEnabled": true,
-            "screenshotPath": "",
-            "hideUnboundHotkeys": false,
-            "disablePrimaryClipboard": false,
-            "disableConfigError": false,
-            "xwaylandEnabled": false,
-            "xwaylandPath": "xwayland-satellite",
-            "switchEvents": false,
-            "hideCursorWhileTyping": false,
-            "cursorTimeoutEnabled": false,
-            "cursorTimeoutMs": 1000,
-            "cursorTheme": "",
-            "cursorSize": 24,
-            "disablePowerKeyHandling": false,
-            "warpMouseToFocus": false,
-            "warpMouseMode": "separate",
-            "focusFollowsMouse": false,
-            "focusFollowsMaxScrollAmount": "0%",
-            "workspaceAutoBackAndForth": false,
-            "modKey": "",
-            "modKeyNested": "",
-            "dndViewTriggerWidth": 30,
-            "dndViewDelayMs": 100,
-            "dndViewMaxSpeed": 1500,
-            "dndWorkspaceTriggerHeight": 50,
-            "dndWorkspaceDelayMs": 100,
-            "dndWorkspaceMaxSpeed": 1500,
-            "hotCornersEnabled": true,
-            "hotCornerTopLeft": true,
-            "hotCornerTopRight": false,
-            "hotCornerBottomLeft": false,
-            "hotCornerBottomRight": false,
-            "lidCloseAction": "",
-            "lidOpenAction": "",
-            "tabletModeOnAction": "",
-            "tabletModeOffAction": ""
-        })
     property bool busy: false
     readonly property string coreRunner: Config.sownteeshellDir + "/backend/rust/core-daemon/run-core-daemon"
     property bool editorSessionActive: false
@@ -100,105 +55,6 @@ QtObject {
             "qtColorSchemes": [],
             "qtDialogOptions": []
         })
-    property var inputEnabled: ({
-            "Touchpad": true,
-            "Mouse": true,
-            "Trackpoint": false,
-            "Trackball": false,
-            "Tablet": false,
-            "Touch": false
-        })
-    property var inputSettings: ({})
-    property var keybindGroups: []
-    property var layoutSettings: ({
-            "gaps": 10,
-            "borderWidth": 1,
-            "shadow": true,
-            "centerFocused": "on-overflow",
-            "alwaysCenterSingle": true,
-            "emptyWorkspaceAboveFirst": false,
-            "defaultColumnDisplay": "normal",
-            "backgroundColor": "transparent",
-            "defaultColumnWidthMode": "proportion",
-            "defaultColumnWidth": 1,
-            "presetColumnWidthsEnabled": false,
-            "presetColumnWidths": "proportion 0.33333, proportion 0.5, proportion 0.66667",
-            "presetWindowHeightsEnabled": false,
-            "presetWindowHeights": "proportion 0.33333, proportion 0.5, proportion 0.66667",
-            "strutsEnabled": false,
-            "strutLeft": 0,
-            "strutRight": 0,
-            "strutTop": 0,
-            "strutBottom": 0,
-            "overviewZoom": 0.4,
-            "overviewBackdropColor": "#0a0a0a",
-            "workspaceShadowEnabled": true,
-            "workspaceShadowSoftness": 30,
-            "workspaceShadowSpread": 5,
-            "workspaceShadowOffsetX": 0,
-            "workspaceShadowOffsetY": 0,
-            "workspaceShadowColor": "#000000",
-            "borderEnabled": true,
-            "borderActiveColor": "#222222",
-            "borderInactiveColor": "#222222",
-            "borderUrgentColor": "#9b0000",
-            "borderGradientEnabled": false,
-            "borderActiveGradient": "from=\"#80c8ff\" to=\"#c7ff7f\" angle=45",
-            "borderInactiveGradient": "from=\"#505050\" to=\"#808080\" angle=45",
-            "borderUrgentGradient": "from=\"#800\" to=\"#a33\" angle=45",
-            "focusRingEnabled": false,
-            "focusRingWidth": 4,
-            "focusRingActiveColor": "#7fc8ff",
-            "focusRingInactiveColor": "#505050",
-            "focusRingUrgentColor": "#9b0000",
-            "focusRingGradientEnabled": false,
-            "focusRingActiveGradient": "from=\"#80c8ff\" to=\"#bbddff\" angle=45",
-            "focusRingInactiveGradient": "from=\"#505050\" to=\"#808080\" angle=45",
-            "focusRingUrgentGradient": "from=\"#800\" to=\"#a33\" angle=45",
-            "tabIndicatorEnabled": false,
-            "tabHideSingle": true,
-            "tabPlaceWithinColumn": true,
-            "tabGap": 5,
-            "tabWidth": 4,
-            "tabLength": 1,
-            "tabPosition": "right",
-            "tabGapsBetween": 2,
-            "tabCornerRadius": 8,
-            "tabActiveColor": "#7fc8ff",
-            "tabInactiveColor": "#505050",
-            "tabUrgentColor": "#9b0000",
-            "tabGradientEnabled": false,
-            "tabActiveGradient": "from=\"#80c8ff\" to=\"#bbddff\" angle=45",
-            "tabInactiveGradient": "from=\"#505050\" to=\"#808080\" angle=45",
-            "tabUrgentGradient": "from=\"#800\" to=\"#a33\" angle=45",
-            "insertHintEnabled": false,
-            "insertHintColor": "#7fc8ff80",
-            "insertHintGradientEnabled": false,
-            "insertHintGradient": "from=\"#ffbb6680\" to=\"#ffc88080\" angle=45",
-            "shadowSoftness": 20,
-            "shadowSpread": 5,
-            "shadowOffsetX": 0,
-            "shadowOffsetY": 0,
-            "shadowDrawBehind": true,
-            "shadowColor": "#000000",
-            "shadowInactiveColor": "#00000054",
-            "blurEnabled": true,
-            "blurPasses": 3,
-            "blurOffset": 3,
-            "blurNoise": 0.02,
-            "blurSaturation": 1.5,
-            "recentWindows": true,
-            "recentDebounceMs": 750,
-            "recentOpenDelayMs": 150,
-            "recentHighlightActiveColor": "#999999ff",
-            "recentHighlightUrgentColor": "#ff9999ff",
-            "recentHighlightPadding": 30,
-            "recentHighlightCornerRadius": 0,
-            "recentPreviewHeight": 480,
-            "recentPreviewScale": 0.5,
-            "recentBinds": []
-        })
-    property var niriFiles: ({})
     property var pendingPayload: ({})
     property Connections portalFilePickerConnections: Connections {
         function onAccepted(requestId, paths, uris) {
@@ -309,7 +165,6 @@ QtObject {
             "displayMainOutput": Config.displayMainOutput,
             "defaultTerminal": Config.defaultTerminal,
             "defaultVideoPlayer": Config.defaultVideoPlayer,
-            "defaultWorkspaceLayout": Config.defaultWorkspaceLayout,
             "profileImagePath": Config.profileImagePath,
             "greeterDefaultSession": Config.greeterDefaultSession,
             "greeterRememberLastSession": Config.greeterRememberLastSession,
@@ -359,7 +214,6 @@ QtObject {
             "matugenEnabled": Config.matugenEnabled,
             "matugenAnimateColors": Config.matugenAnimateColors,
             "matugenTransitionDuration": Config.matugenTransitionDuration,
-            "captureScreenshotDirPath": Config.captureScreenshotDirPath,
             "captureRecordingDirPath": Config.captureRecordingDirPath,
             "captureAutoCopyScreenshot": Config.captureAutoCopyScreenshot,
             "captureAutoCopyRecording": Config.captureAutoCopyRecording,
@@ -520,14 +374,6 @@ QtObject {
         }
     }
     function applySnapshot(data) {
-        var niri = data.niri || {};
-        keybindGroups = niri.keybindGroups || [];
-        layoutSettings = niri.layout || layoutSettings;
-        inputSettings = niri.input || {};
-        inputEnabled = niri.inputEnabled || inputEnabled;
-        animationSettings = niri.animations || animationSettings;
-        behaviorSettings = niri.behavior || behaviorSettings;
-        niriFiles = niri.files || {};
         gtkSettings = data.gtk || gtkSettings;
         quickshellSettings = data.quickshell || quickshellSettings;
     }
@@ -543,24 +389,6 @@ QtObject {
     }
     function methodForOperation(operation) {
         switch (operation) {
-        case "set-layout":
-            return "settings.layout.apply";
-        case "set-keybind":
-            return "settings.keybind.apply";
-        case "set-input":
-            return "settings.input.apply";
-        case "set-input-enabled":
-            return "settings.input.enabled";
-        case "set-input-entry-enabled":
-            return "settings.input.entryEnabled";
-        case "set-animation-global":
-            return "settings.animations.apply";
-        case "set-animation-entry":
-            return "settings.animation.apply";
-        case "set-behavior":
-            return "settings.behavior.apply";
-        case "set-niri-file":
-            return "settings.niriFile.apply";
         case "set-quickshell":
             return "settings.quickshell.apply";
         case "set-gtk":
@@ -586,14 +414,6 @@ QtObject {
         if (editorSessionActive)
             return;
 
-        keybindGroups = [];
-        inputSettings = {};
-        niriFiles = {};
-        animationSettings = {
-            "enabled": animationSettings.enabled !== false,
-            "slowdown": Number(animationSettings.slowdown || 1),
-            "entries": []
-        };
         ready = false;
         statusMessage = "";
         errorMessage = "";
@@ -613,21 +433,6 @@ QtObject {
                 saveProcess.running = true;
         });
     }
-    function saveAnimationEntry(name, enabled) {
-        save("set-animation-entry", {
-            "name": name,
-            "enabled": enabled
-        });
-    }
-    function saveAnimationGlobal(enabled, slowdown) {
-        save("set-animation-global", {
-            "enabled": enabled,
-            "slowdown": slowdown
-        });
-    }
-    function saveBehavior(settings) {
-        save("set-behavior", settings);
-    }
     function saveGeneral(quickshellSettings, gtkSettings) {
         save("set-general", {
             "quickshell": quickshellSettings,
@@ -636,41 +441,6 @@ QtObject {
     }
     function saveGtk(settings) {
         save("set-gtk", settings);
-    }
-    function saveInput(section, entryIndex, value) {
-        save("set-input", {
-            "section": section,
-            "entryIndex": entryIndex,
-            "value": value
-        });
-    }
-    function saveInputEnabled(section, enabled) {
-        save("set-input-enabled", {
-            "section": section,
-            "enabled": enabled
-        });
-    }
-    function saveInputEntryEnabled(section, entryIndex, enabled) {
-        save("set-input-entry-enabled", {
-            "section": section,
-            "entryIndex": entryIndex,
-            "enabled": enabled
-        });
-    }
-    function saveKeybind(oldHeader, newKey) {
-        save("set-keybind", {
-            "oldHeader": oldHeader,
-            "newKey": newKey
-        });
-    }
-    function saveLayout(settings) {
-        save("set-layout", settings);
-    }
-    function saveNiriFile(fileName, content) {
-        save("set-niri-file", {
-            "fileName": fileName,
-            "content": content
-        });
     }
     function saveQuickshell(settings) {
         save("set-quickshell", settings);

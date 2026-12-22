@@ -1,3 +1,5 @@
+import "../../"
+import ".."
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -6,19 +8,35 @@ ScrollView {
     id: root
 
     readonly property int columnCount: 1
-    property real maximumContentWidth: 0
+    property real maximumContentWidth: Md3.settings.columnWidth
     default property alias pageData: content.data
-    property real pageSpacing: 12
+    property real pageSpacing: Md3.settings.groupGap
+    property color scrollBarColor: Config.md3.primary
 
-    ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
-    ScrollBar.vertical.policy: ScrollBar.AlwaysOff
+    signal movementStarted
+
     contentHeight: viewport.height
     contentWidth: availableWidth
 
+    ScrollBar.horizontal: SlimScrollBar {
+        accentColor: root.scrollBarColor
+    }
+    ScrollBar.vertical: SlimScrollBar {
+        accentColor: root.scrollBarColor
+    }
+
+    Connections {
+        function onMovementStarted() {
+            root.movementStarted();
+        }
+
+        ignoreUnknownSignals: true
+        target: root.contentItem
+    }
     Item {
         id: viewport
 
-        height: content.implicitHeight + 10
+        height: content.implicitHeight + 32
         width: root.availableWidth
 
         GridLayout {

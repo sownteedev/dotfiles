@@ -185,9 +185,9 @@ ColumnLayout {
                 id: pickerSurface
 
                 anchors.fill: parent
-                border.color: Config.alpha(Config.md3.outline, 0.28)
+                border.color: Config.appPopupOutline
                 border.width: 1
-                color: Config.md3.surface_container_high
+                color: Config.appPopupSurface
                 radius: 14
             }
         }

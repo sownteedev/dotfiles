@@ -405,39 +405,48 @@ Item {
         target: SettingsHubService
     }
     SettingsPageContent {
-        anchors.fill: parent
+        id: pageContent
 
-        SettingsSectionCard {
-            Layout.fillWidth: true
+        anchors.fill: parent
+        scrollBarColor: Config.md3.tertiary
+
+        onMovementStarted: {
+            root.durationPopupOpen = false;
+            root.sleepPopupOpen = false;
+        }
+
+        SettingsExpressiveGroup {
             accentColor: Config.md3.primary
-            compact: true
-            headerOutside: true
             iconName: "power-profile-balanced-symbolic"
             note: qsTr("swayidle controls idle timing while Quickshell renders dim and lockscreen actions")
             title: qsTr("Idle policy")
 
-            Rectangle {
-                Layout.fillWidth: true
-                color: Config.alpha(root.policyStatusColor, 0.1)
-                implicitHeight: statusContent.implicitHeight + 22
-                radius: 13
+            SettingsExpressiveTile {
+                tileColor: Config.alpha(root.policyStatusColor, Config.lightTheme ? 0.12 : 0.14)
 
                 RowLayout {
                     id: statusContent
 
-                    anchors.fill: parent
-                    anchors.margins: 11
-                    spacing: 11
+                    Layout.fillWidth: true
+                    spacing: 12
 
                     Rectangle {
+                        id: policyStatusDot
+
+                        Layout.alignment: Qt.AlignVCenter
                         Layout.preferredHeight: 10
                         Layout.preferredWidth: 10
                         color: root.policyStatusColor
-                        radius: width / 2
+                        radius: 5
 
                         SequentialAnimation on opacity {
                             loops: Animation.Infinite
                             running: QuickSettingsService.idlePolicyApplying
+
+                            onRunningChanged: {
+                                if (!running)
+                                    policyStatusDot.opacity = 1;
+                            }
 
                             NumberAnimation {
                                 duration: Config.animationDuration(500)
@@ -458,167 +467,151 @@ Item {
                         supportingText: root.policyStatusNote
                     }
                     SettingsActionButton {
+                        Layout.preferredHeight: 38
+                        Layout.preferredWidth: 38
                         iconName: "view-refresh-symbolic"
                         iconOnly: true
                         text: qsTr("Refresh sleep support")
+                        tonal: true
 
                         onClicked: QuickSettingsService.refreshSleepCapabilities()
                     }
                     SettingsActionButton {
+                        Layout.preferredHeight: 38
                         enabled: root.dimOpacity > 0
                         iconName: "display-brightness-symbolic"
-                        iconOnly: true
                         text: qsTr("Preview dim")
+                        tonal: true
 
                         onClicked: IdleDimService.preview(root.dimOpacity)
                     }
                 }
             }
-            GridLayout {
-                Layout.fillWidth: true
-                columnSpacing: 10
-                columns: width >= 760 ? 2 : 1
-                rowSpacing: 8
-                uniformCellWidths: true
+            SettingsToggleTile {
+                checked: root.idleEnabled
+                label: qsTr("Enable idle management")
+                note: qsTr("Caffeine temporarily pauses this policy")
+                updateCheckedInternally: false
 
-                SettingsToggleTile {
-                    checked: root.idleEnabled
-                    label: qsTr("Enable idle management")
-                    note: qsTr("Caffeine temporarily pauses this policy")
-                    updateCheckedInternally: false
+                onToggled: value => root.idleEnabled = value
+            }
+            SettingsToggleTile {
+                checked: root.separatePowerProfiles
+                enabled: root.idleEnabled
+                label: qsTr("Separate power profiles")
+                note: qsTr("Use different timers on battery and external power")
+                updateCheckedInternally: false
+                visible: BatteryService.hasBattery
 
-                    onToggled: value => root.idleEnabled = value
-                }
-                SettingsToggleTile {
-                    checked: root.separatePowerProfiles
-                    enabled: root.idleEnabled
-                    label: qsTr("Separate power profiles")
-                    note: qsTr("Use different timers on battery and external power")
-                    updateCheckedInternally: false
-                    visible: BatteryService.hasBattery
-
-                    onToggled: value => {
-                        root.separatePowerProfiles = value;
-                        root.selectedProfile = value && BatteryService.onBattery ? "battery" : "ac";
-                    }
-                }
-                SettingsToggleTile {
-                    checked: root.lockBeforeSleep
-                    enabled: root.idleEnabled
-                    label: qsTr("Lock before sleep")
-                    note: qsTr("Keeps password and face authentication ready on resume")
-                    updateCheckedInternally: false
-
-                    onToggled: value => root.lockBeforeSleep = value
+                onToggled: value => {
+                    root.separatePowerProfiles = value;
+                    root.selectedProfile = value && BatteryService.onBattery ? "battery" : "ac";
                 }
             }
+            SettingsToggleTile {
+                checked: root.lockBeforeSleep
+                enabled: root.idleEnabled
+                label: qsTr("Lock before sleep")
+                note: qsTr("Keeps password and face authentication ready on resume")
+                updateCheckedInternally: false
+
+                onToggled: value => root.lockBeforeSleep = value
+            }
         }
-        SettingsSectionCard {
-            Layout.fillWidth: true
+        SettingsExpressiveGroup {
             accentColor: Config.md3.secondary
-            compact: true
             enabled: root.idleEnabled
-            headerOutside: true
             iconName: "preferences-system-time-symbolic"
             note: qsTr("Choose when the session locks, powers off the display, and sleeps")
             title: qsTr("Idle schedule")
 
-            SettingsSegmentedControl {
-                Layout.fillWidth: true
-                accessibleName: qsTr("Power profile")
-                minimumSegmentWidth: 150
-                options: [
-                    {
-                        "label": qsTr("Battery"),
-                        "value": "battery"
-                    },
-                    {
-                        "label": qsTr("Plugged in"),
-                        "value": "ac"
-                    }
-                ]
-                selectedValue: root.selectedProfile
+            SettingsExpressiveTile {
                 visible: BatteryService.hasBattery && root.separatePowerProfiles
 
-                onSelected: value => {
-                    root.durationPopupOpen = false;
-                    root.sleepPopupOpen = false;
-                    root.selectedProfile = value;
+                SettingsSegmentedControl {
+                    Layout.fillWidth: true
+                    accessibleName: qsTr("Power profile")
+                    minimumSegmentWidth: 150
+                    options: [
+                        {
+                            "label": qsTr("Battery"),
+                            "value": "battery"
+                        },
+                        {
+                            "label": qsTr("Plugged in"),
+                            "value": "ac"
+                        }
+                    ]
+                    selectedValue: root.selectedProfile
+
+                    onSelected: value => {
+                        root.durationPopupOpen = false;
+                        root.sleepPopupOpen = false;
+                        root.selectedProfile = value;
+                    }
                 }
             }
             IdlePolicyTimeline {
-                Layout.fillWidth: true
                 accentColor: Config.md3.secondary
                 dimDuration: root.dimDuration
                 displayTimeout: root.effectiveDisplayOffTimeout()
+                enabled: root.idleEnabled
                 lockTimeout: root.currentLockTimeout()
                 profileLabel: root.profileLabel()
                 sleepAction: root.currentSleepAction()
                 sleepTimeout: root.currentSuspendTimeout()
             }
-            Rectangle {
-                Layout.fillWidth: true
-                color: Config.alpha(Config.md3.error, 0.09)
-                implicitHeight: orderWarning.implicitHeight + 20
-                radius: 11
+            SettingsExpressiveTile {
+                tileColor: Config.alpha(Config.md3.error_container, Config.lightTheme ? 0.38 : 0.28)
                 visible: root.currentDisplayTimeout() > 0 && (root.currentLockTimeout() === 0 || root.currentDisplayTimeout() < root.currentLockTimeout())
 
                 Text {
                     id: orderWarning
 
-                    anchors.fill: parent
-                    anchors.margins: 10
+                    Layout.fillWidth: true
                     color: Config.md3.error
                     font.family: Config.fontName
                     font.letterSpacing: Md3.typeScale.bodyMedium.letterSpacing
                     font.pixelSize: Md3.typeScale.bodyMedium.size
-                    font.weight: Md3.typeScale.bodyMedium.weight
+                    font.weight: Font.Medium
                     lineHeight: Md3.typeScale.bodyMedium.lineHeight
                     lineHeightMode: Text.FixedHeight
                     text: root.orderWarningText()
                     wrapMode: Text.Wrap
                 }
             }
-            GridLayout {
-                Layout.fillWidth: true
-                columnSpacing: 14
-                columns: width >= 760 ? 2 : 1
-                rowSpacing: 4
-                uniformCellWidths: true
+            SettingsSelectRow {
+                accentColor: Config.md3.secondary
+                label: qsTr("Lock after")
+                note: qsTr("Never leaves the session unlocked")
+                valueText: root.durationLabel(root.currentLockTimeout())
 
-                SettingsSelectRow {
-                    accentColor: Config.md3.secondary
-                    label: qsTr("Lock after")
-                    note: qsTr("Never leaves the session unlocked")
-                    valueText: root.durationLabel(root.currentLockTimeout())
+                onClicked: sourceItem => root.openDurationPopup(sourceItem, "lock")
+            }
+            SettingsSelectRow {
+                accentColor: Config.md3.secondary
+                label: qsTr("Display off after")
+                note: qsTr("Used while the session is still unlocked")
+                valueText: root.durationLabel(root.currentDisplayTimeout())
 
-                    onClicked: sourceItem => root.openDurationPopup(sourceItem, "lock")
-                }
-                SettingsSelectRow {
-                    accentColor: Config.md3.secondary
-                    label: qsTr("Display off after")
-                    note: qsTr("Used while the session is still unlocked")
-                    valueText: root.durationLabel(root.currentDisplayTimeout())
+                onClicked: sourceItem => root.openDurationPopup(sourceItem, "display")
+            }
+            SettingsSelectRow {
+                accentColor: Config.md3.secondary
+                label: qsTr("Sleep action")
+                note: root.sleepCapabilityNote()
+                valueText: root.sleepActionLabel(root.currentSleepAction())
 
-                    onClicked: sourceItem => root.openDurationPopup(sourceItem, "display")
-                }
-                SettingsSelectRow {
-                    accentColor: Config.md3.secondary
-                    label: qsTr("Sleep action")
-                    note: root.sleepCapabilityNote()
-                    valueText: root.sleepActionLabel(root.currentSleepAction())
+                onClicked: sourceItem => root.openSleepPopup(sourceItem)
+            }
+            SettingsSelectRow {
+                accentColor: Config.md3.secondary
+                enabled: root.idleEnabled && root.currentSleepAction() !== "none"
+                label: qsTr("Sleep after")
+                note: qsTr("Countdown starts from the last user input")
+                valueText: root.durationLabel(root.currentSuspendTimeout())
 
-                    onClicked: sourceItem => root.openSleepPopup(sourceItem)
-                }
-                SettingsSelectRow {
-                    accentColor: Config.md3.secondary
-                    enabled: root.currentSleepAction() !== "none"
-                    label: qsTr("Sleep after")
-                    note: qsTr("Countdown starts from the last user input")
-                    valueText: root.durationLabel(root.currentSuspendTimeout())
-
-                    onClicked: sourceItem => root.openDurationPopup(sourceItem, "sleep")
-                }
+                onClicked: sourceItem => root.openDurationPopup(sourceItem, "sleep")
             }
             SettingsSelectRow {
                 accentColor: Config.md3.secondary
@@ -629,12 +622,9 @@ Item {
                 onClicked: sourceItem => root.openDurationPopup(sourceItem, "locked-display")
             }
         }
-        SettingsSectionCard {
-            Layout.fillWidth: true
+        SettingsExpressiveGroup {
             accentColor: Config.md3.tertiary
-            compact: true
             enabled: root.idleEnabled
-            headerOutside: true
             iconName: "display-brightness-symbolic"
             note: qsTr("Tune the transition before display-off and how applications may keep the session awake")
             title: qsTr("Dimming & activity")
@@ -649,62 +639,58 @@ Item {
             }
             SettingsSliderRow {
                 accentColor: Config.md3.tertiary
-                enabled: root.dimDuration > 0
-                from: 0.2
+                enabled: root.idleEnabled && root.dimDuration > 0
+                from: 20
                 label: qsTr("Dim strength")
                 note: qsTr("Controls the darkness of the overlay")
-                stepSize: 0.05
-                to: 0.9
-                value: root.dimOpacity
-                valueText: qsTr("%1%").arg(Math.round(root.dimOpacity * 100))
+                stepSize: 5
+                to: 90
+                value: Math.round(root.dimOpacity * 100)
+                valueText: qsTr("%1%").arg(currentValue)
 
-                onEdited: value => root.dimOpacity = Math.round(value * 100) / 100
+                onEdited: value => root.dimOpacity = value / 100
             }
             SettingsToggleTile {
                 checked: root.respectInhibitors
                 label: qsTr("Allow applications to keep the session awake")
-                note: qsTr("Media playback, presentations, and screen sharing may delay lock, display-off, and sleep")
+                note: qsTr("Recognized music delays sleep; video or unclassified playback also delays lock and display-off")
                 updateCheckedInternally: false
 
                 onToggled: value => root.respectInhibitors = value
             }
         }
-        SettingsSectionCard {
-            Layout.fillWidth: true
+        SettingsExpressiveGroup {
             accentColor: Config.md3.primary
-            compact: true
-            headerOutside: true
             iconName: "media-playback-pause-symbolic"
             note: QuickSettingsService.caffeineEnabled ? root.policyStatusNote : qsTr("Choose how long the quick Caffeine toggle remains active")
             title: qsTr("Caffeine")
 
-            SettingsChoiceRow {
-                id: caffeineChoice
+            SettingsExpressiveTile {
+                SettingsChoiceRow {
+                    id: caffeineChoice
 
-                Layout.fillWidth: true
-                label: qsTr("Automatic timeout")
-                options: [
-                    {
-                        "label": qsTr("Until disabled"),
-                        "value": "0"
-                    },
-                    {
-                        "label": qsTr("30 min"),
-                        "value": "30"
-                    },
-                    {
-                        "label": qsTr("1 hour"),
-                        "value": "60"
-                    },
-                    {
-                        "label": qsTr("2 hours"),
-                        "value": "120"
-                    }
-                ]
+                    Layout.fillWidth: true
+                    label: qsTr("Automatic timeout")
+                    options: [
+                        {
+                            "label": qsTr("Until disabled"),
+                            "value": "0"
+                        },
+                        {
+                            "label": qsTr("30 min"),
+                            "value": "30"
+                        },
+                        {
+                            "label": qsTr("1 hour"),
+                            "value": "60"
+                        },
+                        {
+                            "label": qsTr("2 hours"),
+                            "value": "120"
+                        }
+                    ]
 
-                onSelected: value => {
-                    root.caffeineAutoDisableMinutes = Number(value);
-                    caffeineChoice.value = String(value);
+                    onSelected: value => root.caffeineAutoDisableMinutes = Number(value)
                 }
             }
         }
@@ -712,7 +698,7 @@ Item {
     SettingsDurationPopup {
         id: durationPopup
 
-        accentColor: Config.md3.secondary
+        accentColor: root.durationPopupTarget === "dim" ? Config.md3.tertiary : Config.md3.secondary
         anchors.fill: parent
         currentValue: root.durationPopupValue()
         maximumSeconds: root.durationPopupTarget === "dim" ? 30 : 86400
@@ -739,6 +725,7 @@ Item {
         rightMargin: root.sleepPopupRightMargin
         rowHeight: 44
         shadowOpacity: 0.5
+        surfaceColor: Config.appPopupSurface
         z: 40
 
         onDismissed: root.sleepPopupOpen = false

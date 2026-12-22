@@ -13,6 +13,7 @@ singleton WallpaperPreviewService 1.0 wallpaper/WallpaperPreviewService.qml
 singleton WallpaperService 1.0 wallpaper/WallpaperService.qml
 
 singleton ApplicationPackageService 1.0 system/ApplicationPackageService.qml
+singleton CompositorService 1.0 system/CompositorService.qml
 singleton BatteryService 1.0 system/BatteryService.qml
 singleton BluetoothService 1.0 system/BluetoothService.qml
 singleton BrightnessService 1.0 system/BrightnessService.qml
@@ -38,6 +39,9 @@ singleton PortalFilePickerService 1.0 system/PortalFilePickerService.qml
 singleton ProfileImageService 1.0 system/ProfileImageService.qml
 singleton QuickSettingsService 1.0 system/QuickSettingsService.qml
 singleton SettingsHubService 1.0 system/SettingsHubService.qml
+singleton UmbrielService 1.0 system/UmbrielService.qml
+UmbrielRecords 1.0 system/UmbrielRecords.qml
+UmbrielUpdates 1.0 system/UmbrielUpdates.qml
 singleton SysStats 1.0 system/SysStats.qml
 singleton UpdateService 1.0 system/UpdateService.qml
 singleton WifiService 1.0 system/WifiService.qml

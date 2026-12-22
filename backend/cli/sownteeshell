@@ -8,16 +8,27 @@ SownteeShell command-line interface
 
 Usage:
   sownteeshell open <settings|calendar>
+  sownteeshell display rotate <left|right|normal> [output]
   sownteeshell ipc call <core|calendar> <method> [params-json]
   sownteeshell ipc methods [core|calendar]
   sownteeshell ipc help [core|calendar]
   sownteeshell --help [core|calendar]
 
 Examples:
+  sownteeshell open settings
+  sownteeshell open calendar
   sownteeshell ipc call core ping
-  sownteeshell ipc call core system.info
-  sownteeshell ipc call calendar accounts.list
+  sownteeshell ipc call core display.umbriel.outputs
+  sownteeshell ipc call calendar ping
   sownteeshell ipc methods core
+  sownteeshell ipc methods calendar
+
+Display shortcuts (write immediately, no 15-second preview):
+  sownteeshell display rotate left
+  sownteeshell display rotate normal eDP-1
+
+Open toggles a window in the running Quickshell session. Rotation persists across restarts.
+Use a connector or config_name; omit it for the focused enabled display.
 EOF
 }
 
@@ -25,22 +36,22 @@ print_legend() {
     cat <<'EOF'
 
 Method flags:
-  [read]     Does not intentionally change state
+  [read]     Queries data; may refresh caches
   [write]    Changes configuration, files, remote data, or runtime state
   [delete]   Removes data or terminates a process; use carefully
   [network]  Contacts an external service
   [stream]   Requires a persistent IPC connection; one-shot call is not useful
 
-Most parameters use camelCase JSON fields. Wallpaper-provider fields are
-snake_case and are shown exactly below. Required fields have no '?', optional
-fields end in '?', and omitted params default to {}.
+Pass parameters as one quoted JSON object (default {}). Fields ending in '?'
+are optional. Use the exact field names shown; [] denotes an array.
+Avoid passing credentials on the command line: use the shell UI instead.
 EOF
 }
 
 print_core_methods() {
     cat <<'EOF'
 
-Core methods (80):
+Core methods (90):
 
   System and jobs
     ping                                  [read] Check IPC responsiveness
@@ -56,11 +67,18 @@ Core methods (80):
     process.terminate                     [delete] pid; terminates the process tree
 
   Package updates
-    updates.check                         [read] force?
+    updates.check                         [read, network] force?
 
   Applications
     application.inspect                   [read] appId; package/removal information
     application.uninstall                 [delete] appId; uninstall its managed package
+
+  Camera, workspace and lyrics
+    camera.controls                       [read/write] action = list|set|reset|set-values|save|apply,
+                                                   device, name?, value?, values?
+    workspace.action                      [write] action = move-window|focus-workspace|toggle-layout,
+                                                   request (existing Umbriel workspace/window fields)
+    lyrics.lookup                         [read, network] title, artist, album?, duration? (seconds)
 
   Clipboard and diagnostics
     clipboard.list                        [read] query?, limit?; favorites + history
@@ -75,25 +93,36 @@ Core methods (80):
     diagnostics.clear                     [delete] scope = wallpaper-previews|
                                                    engine-previews|backdrops
 
-  Screenshot QR
+  Image QR (optional, existing files only)
     capture.qr.scan                        [read] path (absolute image path); returns codes[]
                                                    Each code: text, url, host; requires zbar
 
   Displays
+    display.umbriel.outputs               [read] Normalized connected outputs
+    display.umbriel.rotate                [write] direction = left|right|normal, output?;
+                                                 saves immediately, no confirmation
+    display.umbriel.pending               [read] Pending token and secondsRemaining
+    display.umbriel.apply                 [write] updates[]: output, enabled?, mode?, scale?,
+                                                  transform?, position? [x,y], focus_at_startup?, vrr?
+    display.umbriel.confirm               [write] token (within 15 seconds)
+    display.umbriel.revert                [write] token
     display.ddc.get                       [read] output
     display.ddc.set                       [write] output, value, bus?, maximum?
-    display.niri.mode                     [write] mode = internal|primary|secondary|extend|external,
+    display.umbriel.mode                  [write] mode = internal|primary|secondary|extend|external,
                                                    preferredExternal?
-    display.niri.options                  [read] configPath
-    display.niri.persist                  [write] configPath, outputs
-    display.niri.setVrr                   [write] configPath, output,
-                                                   mode = off|on|on-demand
+    display.umbriel.options               [read] configPath?; effective startup focus and VRR
+    display.umbriel.persist               [write] configPath?; persist missing outputs as overrides
+    display.umbriel.setVrr                [write] configPath?, output,
+                                                   mode = disabled|always|fullscreen
     display.sunshine.status               [read] configPath
     display.sunshine.apply                [write] configPath, displayId, output
 
+    If apply or mode returns a nonempty confirmationToken, pass it as token to
+    confirm or revert within 15 seconds. Pending returns token and secondsRemaining.
+
   Greeter
     greeter.keyboardLayout                [read] Current keyboard layout
-    greeter.sessions.list                 [read] Installed Wayland sessions
+    greeter.sessions.list                 [read] Installed Wayland and X11 sessions
     greeter.background.sync               [write] kind, source, destination?
     greeter.profile.sync                  [write] source?, destination?
     greeter.settings.sync                 [write] defaultSession?,
@@ -103,24 +132,35 @@ Core methods (80):
     launcher.catalog.search               [read] emojiPath, unicodePath, query?,
                                                   limit?, requestId?
     launcher.catalog.release              [write] Release the in-memory Emoji/Unicode catalog
-    launcher.klipy.search                 [read, network] apiKey?, kind?, query?,
+    launcher.klipy.search                 [read, network] apiKey, kind?, query?,
                                                            perPage?, requestId?
     launcher.klipy.copy                   [write, network] url, mime, paste?
 
   Settings
     settings.snapshot                     [read] quickshellDir
-    settings.layout.apply                 [write] quickshellDir + layout payload
-    settings.keybind.apply                [write] quickshellDir + keybind payload
-    settings.input.apply                  [write] quickshellDir + input payload
-    settings.input.enabled                [write] quickshellDir + enabled state
-    settings.input.entryEnabled           [write] quickshellDir + entry state
-    settings.animations.apply             [write] quickshellDir + global animation state
-    settings.animation.apply              [write] quickshellDir + animation entry
-    settings.behavior.apply               [write] quickshellDir + behavior payload
-    settings.niriFile.apply               [write] quickshellDir + Niri file payload
     settings.quickshell.apply             [write] quickshellDir + shell setting payload
     settings.gtk.apply                    [write] quickshellDir + GTK & Qt appearance payload
     settings.general.apply                [write] quickshellDir + combined general & appearance payload
+    settings.umbriel.snapshot             [read] refresh? (schema, layers, sources, version)
+    settings.umbriel.apply                [write] set? (path/value map), unset? (paths), expected?, version?
+    settings.umbriel.promote              [write] path, expected, version (one override to Dotfiles)
+    settings.umbriel.records              [read] group; returns rows, target, readonly and version
+    settings.umbriel.edit                 [write] group, version, one operation (see below)
+
+    Apply writes persistent overrides, not source TOML. Unset inherits the base;
+    a schema default may differ from that base. Use the latest snapshot version
+    and expected effective values. Promote and edit change source TOML directly.
+    Record operations: add (entry), replace (index + entry), delete (index +
+    remove:true), or move (index + adjacent destination in the same file).
+    Keybind rows include section when grouped. For a new binding, set after
+    to the group's last key in the target file, or set newSection to a new
+    group name to save its heading and first binding together.
+    Record groups:
+      keybinds, global_shortcuts, window_rule, layer_rule, scratchpad,
+      general.autostart, environment, workspace, output, input.device,
+      animation.beziers, animation.springs, effects.preset, effects.pool,
+      events, drm, security_context_rule, input (X11 access), include.files,
+      include.optional.files
 
   Weather and Wi-Fi
     weather.forecast                      [read, network] apiKey, latitude, longitude
@@ -135,10 +175,10 @@ Core methods (80):
   Wallhaven
     wallpaper.wallhaven.search            [read, network] query/filter payload,
                                                            api_key?, wallpaper_dir?
-    wallpaper.wallhaven.collections       [read, network] api_key?
+    wallpaper.wallhaven.collections       [read, network] api_key
     wallpaper.wallhaven.stats             [read, network] ids[1], api_key?
-    wallpaper.wallhaven.collection        [read, network] api_key?, collection_id,
-                                                           username?, page?, wallpaper_dir?
+    wallpaper.wallhaven.collection        [read, network] username, collection_id,
+                                                           api_key?, page?, wallpaper_dir?
     wallpaper.wallhaven.download          [write, network] id, url, wallpaper_dir?
     wallpaper.wallhaven.list              [read] wallpaper_dir?
     wallpaper.wallhaven.remove            [delete] id?, path?, current_path?,
@@ -149,7 +189,7 @@ Core methods (80):
     wallpaper.workshop.stats              [read, network] ids[1..50], no API key needed
     wallpaper.workshop.list               [read] steam_root?, workshop_root?,
                                                   legacy_workshop_root?
-    wallpaper.workshop.subscriptions      [read] steam_root?
+    wallpaper.workshop.subscriptions      [read] steam_root?; local Steam manifest, not the website
     wallpaper.workshop.download           [write, network] id, username?, steam_root?,
                                                            workshop_root?
     wallpaper.workshop.remove             [delete] id?, path?, current_path?, root fields?
@@ -176,7 +216,7 @@ EOF
 print_calendar_methods() {
     cat <<'EOF'
 
-Calendar methods (24):
+Calendar methods (25):
 
   System
     ping                                  [read] Check IPC responsiveness
@@ -185,6 +225,7 @@ Calendar methods (24):
   Accounts
     accounts.list                         [read] List configured accounts
     accounts.google.add                   [write, network] clientId?, clientSecret?
+    accounts.google.reconnect             [write, network] accountId; same Google account only
     accounts.microsoft.add                [write, network] clientId?, tenant?
     accounts.icloud.add                   [write, network] email, username?, appPassword,
                                                            server?, displayName?
@@ -205,8 +246,8 @@ Calendar methods (24):
 
   Synchronization
     sync.now                              [write, network] accountId?; omit to sync all accounts
-    subscribe                             [stream] topics? = accounts|calendars|events|
-                                                   tasks|sync|system
+    subscribe                             [stream] topics? (array of accounts, calendars, events,
+                                                   tasks, sync, system; omit for all)
 
   Google Tasks (SownteeShell Calendar)
     tasks.list                            [read] Cached tasks, lists, visibility and
@@ -237,8 +278,8 @@ Calendar methods (24):
     The daemon does not create a separate local reminder or multiple alarms.
 
   Security note
-    Account-add methods may place credentials in shell history. Prefer the
-    Calendar UI for normal sign-in and use IPC authentication only for testing.
+    Prefer Calendar for sign-in and reconnect. Browser OAuth requires a dedicated
+    connection. Closing it cancels a pending login, not a completed authorization.
 EOF
 }
 
@@ -248,17 +289,20 @@ print_examples() {
         all|core)
             cat <<'EOF'
   sownteeshell ipc call core stats.snapshot '{"mode":"ram"}'
-  sownteeshell ipc call core process.memory '{"pid":1234}'
-  sownteeshell ipc call core updates.check '{"force":true}'
+  sownteeshell ipc call core settings.umbriel.snapshot '{"refresh":true}'
+  sownteeshell ipc call core settings.umbriel.records '{"group":"keybinds"}'
+  sownteeshell ipc call core display.umbriel.pending
 EOF
             ;;
     esac
     case "${1:-all}" in
         all|calendar)
             cat <<'EOF'
+  sownteeshell ipc call calendar accounts.list
   sownteeshell ipc call calendar calendars.list '{"accountId":"ACCOUNT_ID"}'
   sownteeshell ipc call calendar events.list \
     '{"from":"2026-09-07T00:00:00Z","to":"2026-09-08T00:00:00Z"}'
+  Write example (creates a recurring event on the selected calendar):
   sownteeshell ipc call calendar events.create \
     '{"calendarId":"CALENDAR_ID","event":{"title":"Weekly review","start":"2026-10-02T09:00:00Z","end":"2026-10-02T10:00:00Z","recurrence":["RRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=FR;UNTIL=20261024T235959Z"],"reminderMinutes":15,"availability":"free","visibility":"public"}}'
 EOF
@@ -273,7 +317,7 @@ Environment:
   SOWNTEE_CALENDAR_SOCKET    Override the Calendar Unix socket
 
 Exit status:
-  0    Request completed successfully
+  0    Command completed; check the result for feature-specific errors
   2    Invalid CLI syntax or target
   127  Selected backend binary is unavailable
   Other values are forwarded from the backend client.
@@ -344,6 +388,23 @@ case "${1:-}" in
         exit 0
         ;;
 esac
+
+if [ "$1" = "display" ]; then
+    if [ "$#" -lt 3 ] || [ "$#" -gt 4 ] || [ "$2" != "rotate" ]; then
+        print_usage >&2
+        exit 2
+    fi
+    case "$3" in
+        left|right|normal) ;;
+        *) printf '%s\n' 'Rotation must be left, right, or normal' >&2; exit 2 ;;
+    esac
+    backend="${SOWNTEESHELL_BACKEND_DIR:-$HOME/.local/lib/sownteeshell}/sownteeshell-core"
+    if [ ! -x "$backend" ]; then
+        printf '%s\n' "SownteeShell backend is not installed or executable: $backend" >&2
+        exit 127
+    fi
+    exec "$backend" display-umbriel-rotate "$3" "${4:-}"
+fi
 
 if [ "$1" = "open" ]; then
     if [ "$#" -ne 2 ]; then

@@ -1,6 +1,7 @@
 import "../../"
 import "../../components"
 import "../../service"
+import "umbriel" as Umbriel
 import QtQuick
 import QtQuick.Layouts
 
@@ -9,84 +10,105 @@ Item {
 
     readonly property var groups: [
         {
-            title: qsTr("Personalization"),
-            note: qsTr("Your shell, your way"),
-            color: Config.md3.primary,
-            foreground: Config.md3.on_primary,
-            items: [
+            "color": Config.md3.primary,
+            "icon": "preferences-desktop-theme-symbolic",
+            "items": [
                 {
-                    title: qsTr("Bar & Panels"),
-                    subtitle: qsTr("Layout, position and widgets"),
-                    icon: "view-grid-symbolic",
-                    page: 1,
-                    section: 1
+                    "icon": "view-grid-symbolic",
+                    "page": 1,
+                    "section": 1,
+                    "subtitle": qsTr("Layout, density and visible modules"),
+                    "title": qsTr("Bar & Panels")
                 },
                 {
-                    title: qsTr("Launcher"),
-                    subtitle: qsTr("Search, apps and clipboard"),
-                    icon: "system-search-symbolic",
-                    page: 1,
-                    section: 2
+                    "icon": "system-search-symbolic",
+                    "page": 1,
+                    "section": 2,
+                    "subtitle": qsTr("Search, providers, clipboard and prefixes"),
+                    "title": qsTr("Launcher")
                 },
                 {
-                    title: qsTr("Notifications"),
-                    subtitle: qsTr("Popups, history and rules"),
-                    icon: "preferences-system-notifications-symbolic",
-                    page: 1,
-                    section: 3
+                    "icon": "preferences-system-notifications-symbolic",
+                    "page": 1,
+                    "section": 3,
+                    "subtitle": qsTr("Popups, timeouts, history and Do Not Disturb"),
+                    "title": qsTr("Notifications")
+                },
+                {
+                    "icon": "preferences-desktop-wallpaper-symbolic",
+                    "page": 1,
+                    "section": 4,
+                    "subtitle": qsTr("Static and live folders, playback and Matugen"),
+                    "title": qsTr("Wallpaper")
                 }
-            ]
+            ],
+            "note": qsTr("Your shell, your way"),
+            "title": qsTr("Personalization")
         },
         {
-            title: qsTr("Desktop"),
-            note: qsTr("Make room for your workflow"),
-            color: Config.md3.secondary,
-            foreground: Config.md3.on_secondary,
-            items: [
+            "color": Config.md3.secondary,
+            "icon": "applications-engineering-symbolic",
+            "items": [
                 {
-                    title: qsTr("Layout"),
-                    subtitle: qsTr("Gaps, borders and workspaces"),
-                    icon: "view-grid-symbolic",
-                    page: 0,
-                    section: 1
+                    "icon": "camera-photo-symbolic",
+                    "page": 1,
+                    "section": 5,
+                    "subtitle": qsTr("Screenshots, editor and recording"),
+                    "title": qsTr("Capture")
                 },
                 {
-                    title: qsTr("Keybinds"),
-                    subtitle: qsTr("Keyboard shortcuts"),
-                    icon: "input-keyboard-symbolic",
-                    page: 0,
-                    section: 0
+                    "icon": "network-workgroup-symbolic",
+                    "page": 1,
+                    "section": 6,
+                    "subtitle": qsTr("Weather, KLIPY, Steam and Wallhaven"),
+                    "title": qsTr("Integrations")
                 },
                 {
-                    title: qsTr("Input"),
-                    subtitle: qsTr("Keyboard, mouse and touchpad"),
-                    icon: "input-mouse-symbolic",
-                    page: 0,
-                    section: 2
+                    "icon": "system-run-symbolic",
+                    "page": 1,
+                    "section": 7,
+                    "subtitle": qsTr("Autostart entries and systemd services"),
+                    "title": qsTr("Startup & Services")
+                },
+                {
+                    "icon": "applications-engineering-symbolic",
+                    "page": 1,
+                    "section": 8,
+                    "subtitle": qsTr("Motion, OSD, dependencies and cache"),
+                    "title": qsTr("Advanced")
                 }
-            ]
+            ],
+            "note": qsTr("Workflow, tools and diagnostics"),
+            "title": qsTr("System & Tools")
         },
         {
-            title: qsTr("Security"),
-            note: qsTr("Lock screen and power behavior"),
-            color: Config.md3.tertiary,
-            foreground: Config.md3.on_tertiary,
-            items: [
+            "color": Config.md3.secondary,
+            "icon": "preferences-desktop-display-symbolic",
+            "items": catalog.links.filter(item => ["appearance", "layout", "input", "advanced"].includes(item.key)),
+            "note": qsTr("Window manager and compositor"),
+            "title": "Umbriel"
+        },
+        {
+            "color": Config.md3.tertiary,
+            "icon": "system-lock-screen-symbolic",
+            "items": [
                 {
-                    title: qsTr("Lock & Face"),
-                    subtitle: qsTr("Lock screen and authentication"),
-                    icon: "system-lock-screen-symbolic",
-                    page: 2,
-                    section: 0
+                    "icon": "avatar-default-symbolic",
+                    "page": 2,
+                    "section": 0,
+                    "subtitle": qsTr("Face authentication, camera and greeter"),
+                    "title": qsTr("Lock & Face")
                 },
                 {
-                    title: qsTr("Idle & Power"),
-                    subtitle: qsTr("Timeouts, suspend and Caffeine"),
-                    icon: "power-profile-balanced-symbolic",
-                    page: 2,
-                    section: 1
+                    "icon": "power-profile-balanced-symbolic",
+                    "page": 2,
+                    "section": 1,
+                    "subtitle": qsTr("Idle timeouts, dimming, sleep and Caffeine"),
+                    "title": qsTr("Idle & Power")
                 }
-            ]
+            ],
+            "note": qsTr("Lock screen and power behavior"),
+            "title": qsTr("Security & Power")
         }
     ]
     readonly property bool headerActionVisible: false
@@ -96,50 +118,57 @@ Item {
 
     signal navigateRequested(int page, int section)
 
+    Umbriel.Sections {
+        id: catalog
+    }
     SettingsPageContent {
         id: pageContent
 
         anchors.fill: parent
-        pageSpacing: Md3.spacing.lg
+        pageSpacing: 24
 
+        // MD3 Expressive Hero Appearance Card
         Rectangle {
             Layout.fillWidth: true
             Layout.minimumWidth: 0
+            border.color: Config.alpha(Config.md3.outline_variant, Config.lightTheme ? 0.42 : 0.28)
+            border.width: 1
             color: Config.md3.surface_container_low
-            implicitHeight: appearanceContent.implicitHeight + Md3.spacing.lg * 2
-            radius: Md3.shape.large
+            implicitHeight: appearanceContent.implicitHeight + 40
+            radius: 22
 
             GridLayout {
                 id: appearanceContent
 
-                readonly property bool stacked: width < 620
+                readonly property bool stacked: width < 640
 
                 anchors.fill: parent
-                anchors.margins: Md3.spacing.lg
-                columnSpacing: Md3.spacing.lg
+                anchors.margins: 20
+                columnSpacing: 24
                 columns: stacked ? 1 : 2
-                rowSpacing: Md3.spacing.md
+                rowSpacing: 16
 
                 Rectangle {
                     id: preview
 
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
-                    Layout.preferredHeight: appearanceContent.stacked ? Math.min(200, width * 9 / 16) : 200
-                    Layout.preferredWidth: 320
+                    Layout.preferredHeight: appearanceContent.stacked ? Math.min(200, width * 9 / 16) : 196
+                    Layout.preferredWidth: 340
+                    border.color: Config.alpha(Config.md3.outline_variant, 0.35)
+                    border.width: 1
                     clip: true
                     color: Config.md3.surface_container_high
-                    radius: Md3.shape.medium
+                    radius: 16
 
                     Image {
                         id: wallpaperImage
 
                         anchors.fill: parent
-                        anchors.margins: Md3.spacing.sm
                         asynchronous: true
                         fillMode: Image.PreserveAspectCrop
                         source: root.previewSource
-                        sourceSize: Qt.size(640, 360)
+                        sourceSize: Qt.size(680, 392)
                         visible: status === Image.Ready
                     }
                     Md3Icon {
@@ -151,60 +180,77 @@ Item {
                     }
                 }
                 ColumnLayout {
+                    Layout.alignment: Qt.AlignVCenter
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     Layout.preferredWidth: 360
-                    spacing: Md3.spacing.md
+                    spacing: 14
 
                     SettingsLabelBlock {
                         Layout.fillWidth: true
                         emphasized: true
                         headline: qsTr("A desktop that's yours")
-                        headlineRole: "titleLarge"
-                        supportingText: qsTr("Personalize your wallpaper, colors and shell appearance.")
+                        headlineRole: "headlineSmall"
+                        supportingText: qsTr("Personalize your wallpaper, dynamic Material You colors, and shell appearance.")
                     }
                     RowLayout {
                         Layout.fillWidth: true
-                        spacing: Md3.spacing.sm
+                        spacing: 12
 
-                        Md3Icon {
-                            color: Config.md3.on_surface_variant
-                            name: Config.lightTheme ? "weather-clear-symbolic" : "dark-mode-symbolic"
-                            size: 20
+                        Rectangle {
+                            Layout.preferredHeight: 28
+                            Layout.preferredWidth: modeChipRow.implicitWidth + 20
+                            color: Config.md3.secondary_container
+                            radius: Md3.shape.full
+
+                            Row {
+                                id: modeChipRow
+
+                                anchors.centerIn: parent
+                                spacing: 6
+
+                                Md3Icon {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    color: Config.md3.on_secondary_container
+                                    name: Config.lightTheme ? "weather-clear-symbolic" : "dark-mode-symbolic"
+                                    size: 16
+                                }
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    color: Config.md3.on_secondary_container
+                                    font.family: Config.fontName
+                                    font.pixelSize: 12
+                                    font.weight: Font.DemiBold
+                                    text: Config.lightTheme ? qsTr("Light") : qsTr("Dark")
+                                }
+                            }
                         }
-                        Text {
-                            Layout.fillWidth: true
-                            Layout.minimumWidth: 0
-                            color: Config.md3.on_surface_variant
-                            font.family: Config.fontName
-                            font.pixelSize: Md3.typeScale.bodyMedium.size
-                            text: Config.lightTheme ? qsTr("Light appearance") : qsTr("Dark appearance")
-                            wrapMode: Text.Wrap
-                        }
-                    }
-                    Row {
-                        Accessible.name: qsTr("Current theme colors")
-                        Accessible.role: Accessible.StaticText
-                        spacing: Md3.spacing.sm
+                        Row {
+                            Accessible.name: qsTr("Current theme colors")
+                            Accessible.role: Accessible.StaticText
+                            spacing: 6
 
-                        Repeater {
-                            model: [Config.md3.primary, Config.md3.secondary, Config.md3.tertiary, Config.md3.primary_container, Config.md3.secondary_container]
+                            Repeater {
+                                model: [Config.md3.primary, Config.md3.secondary, Config.md3.tertiary, Config.md3.primary_container, Config.md3.secondary_container]
 
-                            Rectangle {
-                                required property color modelData
+                                Rectangle {
+                                    required property color modelData
 
-                                Accessible.ignored: true
-                                color: modelData
-                                height: 24
-                                radius: width / 2
-                                width: 24
+                                    Accessible.ignored: true
+                                    border.color: Config.alpha(Config.md3.on_surface, 0.14)
+                                    border.width: 1
+                                    color: modelData
+                                    height: 22
+                                    radius: 11
+                                    width: 22
+                                }
                             }
                         }
                     }
                     Flow {
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
-                        spacing: Md3.spacing.sm
+                        spacing: 10
 
                         SettingsActionButton {
                             iconName: "preferences-desktop-theme-symbolic"
@@ -216,6 +262,7 @@ Item {
                         SettingsActionButton {
                             iconName: "preferences-desktop-wallpaper-symbolic"
                             text: qsTr("Wallpaper")
+                            tonal: true
 
                             onClicked: root.navigateRequested(1, 4)
                         }
@@ -223,58 +270,89 @@ Item {
                 }
             }
         }
+
+        // MD3 Expressive Quick-Link Groups
         GridLayout {
             id: sections
 
             Layout.fillWidth: true
             Layout.minimumWidth: 0
-            columnSpacing: Md3.spacing.lg
-            columns: width >= 680 ? 2 : 1
-            rowSpacing: Md3.spacing.lg
+            columnSpacing: 20
+            columns: width >= 700 ? 2 : 1
+            rowSpacing: 22
             uniformCellWidths: true
 
             Repeater {
                 model: root.groups
 
-                SettingsSectionCard {
-                    id: sectionCard
+                SettingsExpressiveGroup {
+                    id: sectionGroup
 
-                    required property int index
                     required property var modelData
 
-                    Layout.columnSpan: sectionCard.index === 2 ? sections.columns : 1
-                    accentColor: sectionCard.modelData.color
-                    compact: true
-                    headerOutside: true
-                    note: sectionCard.modelData.note
-                    title: sectionCard.modelData.title
+                    accentColor: sectionGroup.modelData.color
+                    iconName: sectionGroup.modelData.icon
+                    note: sectionGroup.modelData.note
+                    title: sectionGroup.modelData.title
 
-                    GridLayout {
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: 0
-                        columnSpacing: Md3.spacing.sm
-                        columns: sectionCard.index === 2 ? sections.columns : 1
-                        rowSpacing: Md3.spacing.xxs
-                        uniformCellWidths: true
+                    Repeater {
+                        model: sectionGroup.modelData.items
 
-                        Repeater {
-                            model: sectionCard.modelData.items
+                        SettingsExpressiveTile {
+                            id: quickTile
 
-                            SettingsNavButton {
-                                id: shortcut
+                            required property var modelData
 
-                                required property var modelData
+                            contentMarginHorizontal: 14
+                            contentMarginVertical: 12
+                            hovered: tileMouse.containsMouse
+                            interactive: true
+                            pressed: tileMouse.pressed
 
+                            RowLayout {
                                 Layout.fillWidth: true
-                                Layout.minimumWidth: 0
-                                expandable: true
-                                iconColor: sectionCard.modelData.color
-                                iconForegroundColor: sectionCard.modelData.foreground
-                                iconName: shortcut.modelData.icon
-                                subtitle: shortcut.modelData.subtitle
-                                text: shortcut.modelData.title
+                                spacing: 12
 
-                                onClicked: root.navigateRequested(shortcut.modelData.page, shortcut.modelData.section)
+                                Rectangle {
+                                    Layout.alignment: Qt.AlignVCenter
+                                    Layout.preferredHeight: 40
+                                    Layout.preferredWidth: 40
+                                    color: Config.alpha(sectionGroup.accentColor, Config.lightTheme ? 0.14 : 0.16)
+                                    radius: Md3.shape.medium
+
+                                    Md3Icon {
+                                        anchors.centerIn: parent
+                                        color: sectionGroup.accentColor
+                                        filled: true
+                                        name: quickTile.modelData.icon
+                                        size: 22
+                                    }
+                                }
+                                SettingsLabelBlock {
+                                    Layout.alignment: Qt.AlignVCenter
+                                    Layout.fillWidth: true
+                                    emphasized: true
+                                    headline: quickTile.modelData.title
+                                    headlineSize: 14
+                                    supportingMaximumLineCount: 1
+                                    supportingText: quickTile.modelData.subtitle
+                                }
+                                Md3Icon {
+                                    Layout.alignment: Qt.AlignVCenter
+                                    color: tileMouse.containsMouse ? sectionGroup.accentColor : Config.md3.on_surface_variant
+                                    name: "chevron_right"
+                                    size: 20
+                                }
+                            }
+                            MouseArea {
+                                id: tileMouse
+
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                hoverEnabled: true
+                                parent: quickTile
+
+                                onClicked: root.navigateRequested(quickTile.modelData.page, quickTile.modelData.section)
                             }
                         }
                     }

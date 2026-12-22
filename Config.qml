@@ -7,6 +7,9 @@ QtObject {
     id: configRoot
 
     property alias apiWeather: runtimeSettings.apiWeather
+    readonly property color appPopupOutline: alpha(md3.outline_variant, lightTheme ? 0.55 : 0.48)
+    readonly property color appPopupScrim: alpha(md3.scrim, lightTheme ? 0.22 : 0.44)
+    readonly property color appPopupSurface: md3.surface
     property alias audioMaxVolume: runtimeSettings.audioMaxVolume
     property alias barDensity: runtimeSettings.barDensity
     property alias barHeight: runtimeSettings.barHeight
@@ -44,8 +47,6 @@ QtObject {
     property alias captureRecordingMode: runtimeSettings.captureRecordingMode
     property alias captureRecordingQuality: runtimeSettings.captureRecordingQuality
     property alias captureScreenshotAction: runtimeSettings.captureScreenshotAction
-    readonly property string captureScreenshotDir: expandHomePath(captureScreenshotDirPath)
-    property alias captureScreenshotDirPath: runtimeSettings.captureScreenshotDirPath
     property alias captureScreenshotFilenameTemplate: runtimeSettings.captureScreenshotFilenameTemplate
     property alias captureScreenshotFormat: runtimeSettings.captureScreenshotFormat
     property alias captureScreenshotQuality: runtimeSettings.captureScreenshotQuality
@@ -60,7 +61,6 @@ QtObject {
     property alias defaultTerminal: runtimeSettings.defaultTerminal
     property alias defaultVideoPlayer: runtimeSettings.defaultVideoPlayer
     readonly property string defaultWallpaper: dotfilesDir + "/.walls/flower-plant-petal.jpg"
-    property alias defaultWorkspaceLayout: runtimeSettings.defaultWorkspaceLayout
     property alias displayMainOutput: runtimeSettings.displayMainOutput
     readonly property string dotfilesDir: dotfilesRoot + "/dotf"
     readonly property string dotfilesRoot: homeDir + "/Dotfiles"
@@ -161,7 +161,6 @@ QtObject {
         property color tertiary_fixed: "#ffffff"
         property color tertiary_fixed_dim: "#ffffff"
     }
-    readonly property string niriOutputConfig: dotfilesDir + "/.config/niri/include/outputs.kdl"
     property alias notificationBlockedApps: runtimeSettings.notificationBlockedApps
     property alias notificationCriticalTimeout: runtimeSettings.notificationCriticalTimeout
     property alias notificationDndEnd: runtimeSettings.notificationDndEnd
@@ -230,7 +229,6 @@ QtObject {
             property string captureRecordingMode: "region"
             property string captureRecordingQuality: "high"
             property string captureScreenshotAction: "notification"
-            property string captureScreenshotDirPath: "~/Pictures/Screenshots"
             property string captureScreenshotFilenameTemplate: "{date}_{time}-edited"
             property string captureScreenshotFormat: "png"
             property int captureScreenshotQuality: 90
@@ -244,10 +242,9 @@ QtObject {
             property string defaultImageViewer: "system"
             property string defaultTerminal: "blackbox-terminal"
             property string defaultVideoPlayer: "system"
-            property string defaultWorkspaceLayout: "tiled"
             property string displayMainOutput: ""
             property string fontName: "Inter Variable"
-            property string greeterDefaultSession: "niri"
+            property string greeterDefaultSession: "umbriel"
             property bool greeterRememberLastSession: false
             property int idleBatteryDisplayTimeout: 300
             property int idleBatteryLockTimeout: 300
@@ -392,6 +389,7 @@ QtObject {
     property alias steamWebApiKey: runtimeSettings.steamWebApiKey
     property alias temperatureUnit: runtimeSettings.temperatureUnit
     readonly property real themeLuminance: md3.background.r * 0.299 + md3.background.g * 0.587 + md3.background.b * 0.114
+    readonly property string umbrielOutputConfig: (Quickshell.env("XDG_CONFIG_HOME") || homeDir + "/.config") + "/umbriel/include/outputs.toml"
     readonly property string wallFolder: expandHomePath(wallFolderPath)
     property alias wallFolderPath: runtimeSettings.wallFolderPath
     property alias wallhavenApiKey: runtimeSettings.wallhavenApiKey

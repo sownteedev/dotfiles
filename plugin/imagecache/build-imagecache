@@ -6,8 +6,17 @@ root="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 output="$root/qml/Native/ImageCache/libnativeimagecacheplugin.so"
 build="$root/build"
 
+if ! command -v qmake6 >/dev/null 2>&1 || ! command -v make >/dev/null 2>&1; then
+    echo "Native shell plugin requires qmake6, make and a C++ compiler." >&2
+    exit 1
+fi
+
+qt_version="$(qmake6 -query QT_VERSION)"
+qt_version_file="$build/qt-version"
 needs_build=false
-if [[ ! -s "$output" ]]; then
+if [[ ! -s "$output" || ! -f "$qt_version_file" ]]; then
+    needs_build=true
+elif [[ "$(cat "$qt_version_file")" != "$qt_version" ]]; then
     needs_build=true
 else
     for source in "$root"/*.cpp "$root"/*.hpp "$root/imagecache.pro"; do
@@ -22,12 +31,11 @@ if [[ "$needs_build" == false ]]; then
     exit 0
 fi
 
-if ! command -v qmake6 >/dev/null 2>&1 || ! command -v make >/dev/null 2>&1; then
-    echo "Image cache plugin requires qmake6, make and a C++ compiler." >&2
-    exit 1
-fi
-
 mkdir -p "$build"
 qmake6 "$root/imagecache.pro" -o "$build/Makefile"
+if [[ ! -f "$qt_version_file" || "$(cat "$qt_version_file")" != "$qt_version" ]]; then
+    make -C "$build" clean
+fi
 make -C "$build" -j2
 touch "$output"
+printf '%s\n' "$qt_version" > "$qt_version_file"

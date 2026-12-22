@@ -11,6 +11,7 @@ RowLayout {
     id: root
 
     property string activeItemId: ""
+    readonly property bool fixedMenuSurface: String(Quickshell.env("XDG_CURRENT_DESKTOP") || "").toLowerCase().split(":").indexOf("umbriel") !== -1
     property real itemSpacing: 32
     required property var parentWindow
 
@@ -97,6 +98,7 @@ RowLayout {
                     readonly property var activeMenu: menuStack.length > 0 ? menuStack[menuStack.length - 1] : rootMenu
                     readonly property string activeMenuTitle: menuStack.length > 0 ? String(menuStack[menuStack.length - 1].text || "Menu") : ""
                     readonly property real desiredHeight: layout.implicitHeight + 30 + shadowPadding * 2
+                    readonly property real fittedHeight: Responsive.fit(desiredHeight, screenHeight - 70, 120)
                     property var menuStack: []
                     readonly property var rootMenu: itemArea.trayItem && itemArea.trayItem.hasMenu ? itemArea.trayItem.menu : null
                     readonly property real screenHeight: root.parentWindow && root.parentWindow.screen ? root.parentWindow.screen.height : 720
@@ -135,8 +137,9 @@ RowLayout {
                     anchor.margins.top: 36 - shadowPadding
                     color: "transparent"
                     grabFocus: true
-                    implicitHeight: Responsive.fit(desiredHeight, screenHeight - 70, 120)
+                    implicitHeight: root.fixedMenuSurface ? Math.max(1, screenHeight - (root.parentWindow ? root.parentWindow.height : 0) - 36) : fittedHeight
                     implicitWidth: Math.min(228 + shadowPadding * 2, Math.max(0, root.parentWindow && root.parentWindow.screen ? root.parentWindow.screen.width - 16 : 228 + shadowPadding * 2))
+                    mask: root.fixedMenuSurface ? menuInputRegion : null
                     visible: true
 
                     onActiveMenuChanged: Qt.callLater(function () {
@@ -147,6 +150,16 @@ RowLayout {
                     onVisibleChanged: {
                         if (!visible)
                             menuPopup.closeMenu();
+                    }
+
+                    Region {
+                        id: menuInputRegion
+
+                        item: bgRect
+
+                        Region {
+                            item: arrowTriangle
+                        }
                     }
 
                     // Keep the root menu handle referenced for the entire lifetime of this popup.
@@ -171,8 +184,6 @@ RowLayout {
                     Rectangle {
                         id: bgRect
 
-                        anchors.bottom: parent.bottom
-                        anchors.bottomMargin: menuPopup.shadowPadding
                         anchors.left: parent.left
                         anchors.leftMargin: menuPopup.shadowPadding
                         anchors.right: parent.right
@@ -182,6 +193,7 @@ RowLayout {
                         border.color: Config.alpha(Config.md3.on_surface, 0.08)
                         border.width: 1
                         color: Config.md3.surface_container
+                        height: Math.max(0, Math.min(menuPopup.fittedHeight, menuPopup.height) - menuPopup.shadowPadding * 2 - 10)
                         radius: 12
 
                         Flickable {

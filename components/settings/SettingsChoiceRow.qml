@@ -132,10 +132,10 @@ ColumnLayout {
     implicitWidth: 0
     spacing: Md3.spacing.xs
 
-    Component.onCompleted: Qt.callLater(function () {
-        root.syncSelectionIndicator();
-        root.animationsReady = true;
-    })
+    Component.onCompleted: {
+        syncSelectionIndicator();
+        animationsReady = true;
+    }
     Keys.onLeftPressed: event => {
         moveSelection(-1);
         event.accepted = true;
@@ -145,9 +145,6 @@ ColumnLayout {
         event.accepted = true;
     }
     onHeightChanged: scheduleGeometrySync()
-    onOptionsChanged: Qt.callLater(function () {
-        root.syncSelectionIndicator();
-    })
     onValueChanged: syncSelectionIndicator()
     onWidthChanged: scheduleGeometrySync()
 

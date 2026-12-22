@@ -9,7 +9,7 @@ ColumnLayout {
     property string actionIcon: ""
     property alias echoMode: input.echoMode
     property bool editable: true
-    property int fieldHeight: 56
+    property int fieldHeight: 46
 
     // Customization aliases
     property alias horizontalAlignment: input.horizontalAlignment
@@ -17,7 +17,7 @@ ColumnLayout {
     property string label: ""
     property alias passwordCharacter: input.passwordCharacter
     property string placeholder: ""
-    property color placeholderColor: Config.alpha(Config.md3.on_surface_variant, 0.3)
+    property color placeholderColor: Config.alpha(Config.md3.on_surface_variant, 0.55)
     property bool showLabel: true
     property alias text: input.text
     property alias verticalAlignment: input.verticalAlignment
@@ -25,12 +25,21 @@ ColumnLayout {
     signal actionClicked
 
     Layout.minimumWidth: 0
-    spacing: 8
+    opacity: enabled && editable ? 1 : Md3.state.disabledContent
+    spacing: 7
+
+    Behavior on opacity {
+        enabled: root.visible
+
+        Md3NumberAnimation {
+            role: "state"
+        }
+    }
 
     Text {
         Layout.fillWidth: true
         Layout.minimumWidth: 0
-        color: Config.alpha(Config.md3.on_surface, 0.85)
+        color: Config.md3.on_surface
         elide: Text.ElideRight
         font.family: Config.fontName
         font.letterSpacing: Md3.typeScale.labelLarge.letterSpacing
@@ -45,20 +54,20 @@ ColumnLayout {
     RowLayout {
         Layout.fillWidth: true
         Layout.minimumWidth: 0
-        spacing: 10
+        spacing: 8
 
         Rectangle {
             Layout.fillWidth: true
             Layout.minimumWidth: 0
             Layout.preferredHeight: root.fieldHeight
-            border.color: input.activeFocus ? Config.alpha(Config.md3.primary, 0.52) : Config.alpha(Config.md3.outline, 0.22)
-            border.width: 1
-            color: Config.md3.surface_container_low
+            border.color: input.activeFocus ? Config.md3.primary : Config.alpha(Config.md3.outline_variant, Config.lightTheme ? 0.65 : 0.50)
+            border.width: input.activeFocus ? 2 : 1
+            color: Config.md3.surface_container_high
             radius: Md3.shape.medium
 
             Behavior on border.color {
-                ColorAnimation {
-                    duration: Config.animationDuration(Md3.motion.short3)
+                Md3ColorAnimation {
+                    role: "state"
                 }
             }
 
@@ -70,8 +79,6 @@ ColumnLayout {
                 Accessible.role: Accessible.EditableText
                 activeFocusOnTab: root.editable
                 anchors.fill: parent
-                anchors.leftMargin: 16
-                anchors.rightMargin: 16
                 clip: true
                 color: Config.md3.on_surface
                 enabled: root.editable
@@ -79,12 +86,14 @@ ColumnLayout {
                 font.letterSpacing: Md3.typeScale.bodyLarge.letterSpacing
                 font.pixelSize: Md3.typeScale.bodyLarge.size
                 font.weight: Font.Medium
+                leftPadding: 14
+                rightPadding: 14
                 verticalAlignment: TextInput.AlignVCenter
             }
             Text {
                 anchors.fill: parent
-                anchors.leftMargin: 16
-                anchors.rightMargin: 16
+                anchors.leftMargin: 14
+                anchors.rightMargin: 14
                 color: root.placeholderColor
                 elide: Text.ElideRight
                 font: input.font
@@ -96,8 +105,12 @@ ColumnLayout {
         }
         SettingsActionButton {
             Layout.alignment: Qt.AlignVCenter
+            Layout.preferredHeight: root.fieldHeight
+            Layout.preferredWidth: root.fieldHeight
             enabled: root.enabled && root.editable
             iconName: root.actionIcon
+            iconOnly: true
+            tonal: true
             visible: root.actionIcon !== ""
 
             onClicked: root.actionClicked()

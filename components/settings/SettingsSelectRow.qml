@@ -7,11 +7,16 @@ Rectangle {
     id: root
 
     property color accentColor: Config.md3.primary
-    property real controlWidth: 156
+    property real controlWidth: 200
+    property bool firstInGroup: true
+    property real horizontalPadding: segmented ? Md3.settings.rowInset : Md3.settings.editorInset
+    property string iconName: ""
     property string label: ""
+    property bool lastInGroup: true
     property string note: ""
+    property bool segmented: false
     property bool showDivider: false
-    readonly property bool stacked: width < 480
+    readonly property bool stacked: width < 520
     property color valueBadgeColor: "transparent"
     property string valueText: ""
 
@@ -29,19 +34,49 @@ Rectangle {
     Accessible.role: Accessible.ComboBox
     Layout.fillWidth: true
     Layout.minimumWidth: 0
-    activeFocusOnTab: false
-    border.width: 0
-    color: "transparent"
-    implicitHeight: Math.max(56, row.implicitHeight + 24)
+    activeFocusOnTab: true
+    border.color: segmented ? Config.alpha(Config.md3.outline_variant, Config.lightTheme ? 0.34 : 0.20) : "transparent"
+    border.width: segmented ? 1 : 0
+    bottomLeftRadius: segmented ? (lastInGroup ? 18 : 4) : Md3.shape.medium
+    bottomRightRadius: bottomLeftRadius
+    color: {
+        if (segmented) {
+            if (tileMouse.pressed)
+                return Config.md3.surface_container_high;
+            if (tileMouse.containsMouse)
+                return Config.md3.surface_container;
+            return Config.md3.surface_container_low;
+        }
+        if (tileMouse.containsMouse)
+            return Config.md3.surface_container;
+        return "transparent";
+    }
+    implicitHeight: Math.max(56, row.implicitHeight + 22) + (segmented ? 2 * Md3.settings.verticalInset : 0)
     implicitWidth: 0
     opacity: enabled ? 1 : Md3.state.disabledContent
-    radius: Md3.shape.medium
+    topLeftRadius: segmented ? (firstInGroup ? 18 : 4) : Md3.shape.medium
+    topRightRadius: topLeftRadius
 
+    Behavior on bottomLeftRadius {
+        Md3NumberAnimation {
+            role: "microSpatial"
+        }
+    }
+    Behavior on color {
+        Md3ColorAnimation {
+            role: "state"
+        }
+    }
     Behavior on opacity {
         enabled: root.visible
 
         NumberAnimation {
             duration: Config.animationDuration(Md3.motion.short2)
+        }
+    }
+    Behavior on topLeftRadius {
+        Md3NumberAnimation {
+            role: "microSpatial"
         }
     }
 
@@ -57,64 +92,76 @@ Rectangle {
         id: row
 
         anchors.left: parent.left
-        anchors.leftMargin: Md3.spacing.xxs
+        anchors.leftMargin: root.horizontalPadding
         anchors.right: parent.right
-        anchors.rightMargin: Md3.spacing.xxs
-        anchors.top: parent.top
-        anchors.topMargin: 12
+        anchors.rightMargin: root.horizontalPadding
+        anchors.verticalCenter: parent.verticalCenter
         columnSpacing: Md3.spacing.md
         columns: root.stacked ? 1 : 2
-        rowSpacing: Md3.spacing.sm
+        rowSpacing: Md3.spacing.xs
 
-        SettingsLabelBlock {
-            id: labelBlock
-
+        RowLayout {
             Layout.fillWidth: true
             Layout.minimumWidth: 0
             Layout.preferredWidth: 0
-            headline: root.label
-            supportingText: root.note
+            spacing: 12
+
+            Rectangle {
+                Layout.alignment: Qt.AlignVCenter
+                Layout.preferredHeight: 38
+                Layout.preferredWidth: 38
+                color: Config.alpha(root.accentColor, Config.lightTheme ? 0.14 : 0.16)
+                radius: 11
+                visible: root.iconName !== ""
+
+                Md3Icon {
+                    anchors.centerIn: parent
+                    color: root.accentColor
+                    name: root.iconName
+                    size: 22
+                }
+            }
+            SettingsLabelBlock {
+                id: labelBlock
+
+                Layout.alignment: Qt.AlignVCenter
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                headline: root.label
+                supportingText: root.note
+            }
         }
         Rectangle {
             id: selectorButton
 
-            readonly property bool pointerHovered: tileMouse.containsMouse && pointerPosition.x >= 0 && pointerPosition.x < width && pointerPosition.y >= 0 && pointerPosition.y < height
-            readonly property point pointerPosition: selectorButton.mapFromItem(tileMouse, tileMouse.mouseX, tileMouse.mouseY)
+            readonly property bool hovered: tileMouse.containsMouse && selectorButton.contains(selectorButton.mapFromItem(tileMouse, tileMouse.mouseX, tileMouse.mouseY))
 
+            Layout.alignment: Qt.AlignVCenter
             Layout.fillWidth: root.stacked
             Layout.maximumWidth: root.stacked ? Infinity : root.controlWidth
             Layout.minimumWidth: 0
-            Layout.preferredHeight: 44
+            Layout.preferredHeight: 40
             Layout.preferredWidth: root.stacked ? 0 : root.controlWidth
-            border.color: pointerHovered ? Config.alpha(Config.md3.on_surface, 0.56) : Config.alpha(Config.md3.outline, 0.22)
+            border.color: hovered ? Config.alpha(root.accentColor, 0.55) : Config.alpha(Config.md3.outline_variant, Config.lightTheme ? 0.65 : 0.50)
             border.width: 1
-            color: Config.md3.surface_container_low
-            radius: Md3.shape.medium
+            color: tileMouse.pressed && hovered ? Config.md3.surface_container_highest : Config.md3.surface_container_high
+            radius: 11
 
             Behavior on border.color {
-                ColorAnimation {
-                    duration: Config.animationDuration(Md3.motion.short3)
+                Md3ColorAnimation {
+                    role: "state"
+                }
+            }
+            Behavior on color {
+                Md3ColorAnimation {
+                    role: "state"
                 }
             }
 
-            Rectangle {
-                anchors.fill: parent
-                anchors.margins: 1
-                color: Config.md3.on_surface
-                opacity: tileMouse.pressed && selectorButton.pointerHovered ? Md3.state.pressed : selectorButton.pointerHovered ? Md3.state.hover : 0
-                radius: Math.max(0, selectorButton.radius - 1)
-
-                Behavior on opacity {
-                    NumberAnimation {
-                        duration: Config.animationDuration(Md3.motion.short2)
-                        easing.type: Md3.motion.standard
-                    }
-                }
-            }
             RowLayout {
                 anchors.fill: parent
                 anchors.leftMargin: 13
-                anchors.rightMargin: 11
+                anchors.rightMargin: 10
                 spacing: 8
 
                 Rectangle {
@@ -126,32 +173,35 @@ Rectangle {
                 }
                 Text {
                     Layout.fillWidth: true
-                    color: Config.alpha(Config.md3.on_surface, 0.78)
+                    color: Config.md3.on_surface
                     elide: Text.ElideRight
                     font.family: Config.fontName
                     font.letterSpacing: Md3.typeScale.labelLarge.letterSpacing
                     font.pixelSize: Md3.typeScale.labelLarge.size
-                    font.weight: Md3.typeScale.labelLarge.weight
+                    font.weight: Font.Medium
                     horizontalAlignment: Text.AlignLeft
                     renderType: Text.NativeRendering
                     text: root.valueText
                 }
                 Md3Icon {
-                    Layout.preferredHeight: 16
-                    Layout.preferredWidth: 16
+                    Layout.preferredHeight: 20
+                    Layout.preferredWidth: 20
                     color: Config.md3.on_surface_variant
                     name: "expand_more"
-                    size: 18
+                    size: 20
                 }
             }
         }
     }
     Rectangle {
         anchors.bottom: parent.bottom
-        color: Config.alpha(Config.md3.outline_variant, 0.45)
+        anchors.left: parent.left
+        anchors.leftMargin: root.horizontalPadding
+        anchors.right: parent.right
+        anchors.rightMargin: root.horizontalPadding
+        color: Config.alpha(Config.md3.outline_variant, 0.32)
         height: 1
-        visible: root.showDivider
-        width: parent.width
+        visible: root.showDivider && !root.segmented
     }
     MouseArea {
         id: tileMouse

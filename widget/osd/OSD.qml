@@ -53,6 +53,7 @@ PanelWindow {
             return Config.md3.secondary;
         return Config.md3.on_surface;
     }
+    readonly property bool interacting: active && (popupHover.hovered || osdSlider.dragging)
     readonly property bool isMute: activeIndicator === "volume-mute" || activeIndicator === "mic-mute"
     readonly property string muteIconName: activeIndicator.indexOf("mic") === 0 ? "microphone-sensitivity-muted-symbolic" : "audio-volume-muted-symbolic"
 
@@ -93,10 +94,16 @@ PanelWindow {
         item: Config.shellBlurOsdEnabled && osdWindow.active && popup.opacity > 0.01 ? popupBlurGeometry : null
         radius: popupBlurGeometry.radius
     }
+    mask: Region {
+        item: popupBlurGeometry
+        radius: popupBlurGeometry.radius
+    }
 
     Component.onCompleted: Qt.callLater(function () {
         osdWindow.active = PopupSurfaceService.osdActive && screen && screen.name === PopupSurfaceService.osdScreenName;
     })
+    Component.onDestruction: PopupSurfaceService.setOsdInteraction(screen ? screen.name : "", false)
+    onInteractingChanged: PopupSurfaceService.setOsdInteraction(screen ? screen.name : "", interacting)
 
     Connections {
         function onOsdActiveChanged() {
@@ -104,8 +111,7 @@ PanelWindow {
                 osdWindow.active = false;
         }
         function onOsdRevisionChanged() {
-            if (screen && screen.name === PopupSurfaceService.osdScreenName)
-                osdWindow.active = true;
+            osdWindow.active = !!screen && screen.name === PopupSurfaceService.osdScreenName;
         }
 
         target: PopupSurfaceService
@@ -219,6 +225,10 @@ PanelWindow {
                 }
             ]
 
+            HoverHandler {
+                id: popupHover
+            }
+
             // Content container
             Item {
                 anchors.fill: parent
@@ -249,7 +259,7 @@ PanelWindow {
                     }
                     ColumnLayout {
                         Layout.fillWidth: true
-                        spacing: 8
+                        spacing: 0
 
                         RowLayout {
                             Layout.fillWidth: true
@@ -271,66 +281,23 @@ PanelWindow {
                                 font.family: Config.fontName
                                 font.pixelSize: 15
                                 font.weight: Font.DemiBold
-                                text: Math.round(activeValue * 100)
+                                text: Math.round((osdSlider.dragging ? osdSlider.dragValue : activeValue) * 100)
                             }
                         }
-
-                        // Custom capsule progress bar
-                        Item {
-                            id: trough
-
-                            readonly property real gapSize: 4
-                            readonly property real totalWidth: width
+                        CustomVolumeSlider {
+                            id: osdSlider
 
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 4
+                            Layout.preferredHeight: 24
+                            enabled: osdWindow.active && !osdWindow.isMute
+                            highlightColor: osdWindow.highlightColor
+                            hoverTrackHeight: 6
+                            maximumValue: osdWindow.activeIndicator === "volume" ? Config.audioMaxVolume : 1.0
+                            showThumbOnHover: true
+                            trackHeight: 4
+                            value: osdWindow.activeValue
 
-                            Rectangle {
-                                id: activeProgress
-
-                                anchors.left: parent.left
-                                color: highlightColor
-                                height: parent.height
-                                radius: height / 2
-                                width: {
-                                    if (activeValue <= 0)
-                                        return 0;
-                                    if (activeValue >= 1)
-                                        return trough.totalWidth;
-                                    return Math.max(height, trough.totalWidth * activeValue - trough.gapSize / 2);
-                                }
-
-                                Behavior on width {
-                                    NumberAnimation {
-                                        duration: Config.animationDuration(120)
-                                        easing.type: Easing.OutQuad
-                                    }
-                                }
-                            }
-
-                            // Inactive remainder capsule (right)
-                            Rectangle {
-                                id: inactiveProgress
-
-                                anchors.right: parent.right
-                                color: Config.alpha(highlightColor, 0.15)
-                                height: parent.height
-                                radius: height / 2
-                                width: {
-                                    if (activeValue <= 0)
-                                        return trough.totalWidth;
-                                    if (activeValue >= 1)
-                                        return 0;
-                                    return Math.max(height, trough.totalWidth * (1.0 - activeValue) - trough.gapSize / 2);
-                                }
-
-                                Behavior on width {
-                                    NumberAnimation {
-                                        duration: Config.animationDuration(120)
-                                        easing.type: Easing.OutQuad
-                                    }
-                                }
-                            }
+                            onSliderMoved: value => PopupSurfaceService.setOsdValue(value)
                         }
                     }
                 }

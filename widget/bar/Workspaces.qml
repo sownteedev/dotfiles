@@ -78,7 +78,7 @@ Row {
     function removeWorkspaceModelEntry(workspaceId) {
         for (var index = 0; index < workspaceModel.count; index++) {
             var entry = workspaceModel.get(index);
-            if (entry.workspaceId === workspaceId && entry.pendingRemoval) {
+            if (String(entry.workspaceId) === String(workspaceId) && entry.pendingRemoval) {
                 workspaceModel.remove(index);
                 return;
             }
@@ -121,7 +121,7 @@ Row {
             var targetWorkspace = source[targetIndex];
             var currentIndex = -1;
             for (var modelIndex = 0; modelIndex < workspaceModel.count; modelIndex++) {
-                if (workspaceModel.get(modelIndex).workspaceId === targetWorkspace.id) {
+                if (String(workspaceModel.get(modelIndex).workspaceId) === String(targetWorkspace.id)) {
                     currentIndex = modelIndex;
                     break;
                 }
@@ -167,7 +167,7 @@ Row {
             return null;
         return {
             "windowId": String(source.windowId),
-            "workspaceId": Number(source.workspaceId),
+            "workspaceId": String(source.workspaceId),
             "workspaceIdx": Number(source.workspaceIdx),
             "workspaceOutput": String(source.workspaceOutput || "")
         };
@@ -185,7 +185,7 @@ Row {
     function workspaceDataMatches(previous, current) {
         if (!previous || !current)
             return false;
-        if (Number(previous.id) !== Number(current.id) || Number(previous.idx) !== Number(current.idx) || String(previous.output || "") !== String(current.output || "") || String(previous.name || "") !== String(current.name || ""))
+        if (String(previous.id) !== String(current.id) || Number(previous.idx) !== Number(current.idx) || String(previous.output || "") !== String(current.output || "") || String(previous.name || "") !== String(current.name || "") || previous.layout_mode !== current.layout_mode)
             return false;
 
         var previousWindows = previous.windows || [];
@@ -271,12 +271,12 @@ Row {
             property bool inLayout: false
             readonly property bool isActiveWorkspace: {
                 var activeId = WorkspaceService.activeWorkspaceIdByOutput[workspaceOutput];
-                return activeId === undefined || activeId === null ? workspaceData.is_active === true : Number(workspaceId) === Number(activeId);
+                return activeId === undefined || activeId === null ? workspaceData.is_active === true : String(workspaceId) === String(activeId);
             }
             required property bool pendingRemoval
             property bool windowModelReady: false
             required property var workspaceData
-            readonly property int workspaceId: workspaceData.id
+            readonly property var workspaceId: workspaceData.id
             readonly property int workspaceIdx: workspaceData.idx
             readonly property string workspaceOutput: workspaceData.output
 
@@ -698,7 +698,7 @@ Row {
                                         return;
                                     }
 
-                                    if (draggedFromWorkspaceId === wsButton.workspaceId) {
+                                    if (String(draggedFromWorkspaceId) === String(wsButton.workspaceId)) {
                                         // Moving within the same workspace: re-order column position
                                         WorkspaceService.moveWindowToColumn(draggedWinId, targetWinId);
                                     } else {
@@ -718,7 +718,7 @@ Row {
                                 property bool returningToSource: false
                                 property bool sourceHidden: false
                                 property string windowId: String(modelData.id)
-                                property int workspaceId: wsButton.workspaceId
+                                property var workspaceId: wsButton.workspaceId
                                 property int workspaceIdx: wsButton.workspaceIdx
                                 property string workspaceOutput: wsButton.workspaceOutput
 
@@ -873,9 +873,9 @@ Row {
                                 }
                                 onClicked: mouse => {
                                     if (mouse.button === Qt.RightButton) {
-                                        Quickshell.execDetached(["niri", "msg", "action", "close-window", "--id", String(modelData.id)]);
+                                        CompositorService.closeWindow(modelData.id);
                                     } else {
-                                        Quickshell.execDetached(["niri", "msg", "action", "focus-window", "--id", String(modelData.id)]);
+                                        CompositorService.toggleMinimizeWindow(modelData, WorkspaceService.activeWindowId);
                                     }
                                 }
                                 onReleased: {
@@ -934,6 +934,7 @@ Row {
 
                                     height: root.compact ? 22 : 25
                                     kind: winIconItem.shellWindowKind
+                                    opacity: winIconItem.modelData.is_minimized === true ? 0.45 : 1.0
                                     scale: (winIconMouseArea.containsMouse && !winIconMouseArea.drag.active) ? 1.15 : 1.0
                                     source: {
                                         root.desktopEntriesRevision;
@@ -941,11 +942,33 @@ Row {
                                     }
                                     width: root.compact ? 22 : 25
 
+                                    Behavior on opacity {
+                                        NumberAnimation {
+                                            duration: Config.animationDuration(150)
+                                            easing.type: Easing.OutQuad
+                                        }
+                                    }
                                     Behavior on scale {
                                         NumberAnimation {
                                             duration: 150
                                             easing.type: Easing.OutBack
                                         }
+                                    }
+
+                                    Image {
+                                        id: pinBadge
+
+                                        anchors.right: parent.right
+                                        anchors.rightMargin: -2
+                                        anchors.top: parent.top
+                                        anchors.topMargin: -3
+                                        height: root.compact ? 12 : 14
+                                        source: "../../assets/icons/window-pinned.svg"
+                                        sourceSize.height: height * 2
+                                        sourceSize.width: width * 2
+                                        visible: modelData.is_pinned === true
+                                        width: height
+                                        z: 2
                                     }
                                 }
                                 Item {

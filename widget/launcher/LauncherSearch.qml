@@ -42,37 +42,6 @@ Item {
         }
         return appList;
     }
-    // Optimize icon lookup using O(1) object key mappings
-    readonly property var extensionMap: {
-        "png": "image-x-generic-symbolic",
-        "jpg": "image-x-generic-symbolic",
-        "jpeg": "image-x-generic-symbolic",
-        "avif": "image-x-generic-symbolic",
-        "gif": "image-x-generic-symbolic",
-        "svg": "image-x-generic-symbolic",
-        "webp": "image-x-generic-symbolic",
-        "mp4": "video-x-generic-symbolic",
-        "mkv": "video-x-generic-symbolic",
-        "avi": "video-x-generic-symbolic",
-        "mov": "video-x-generic-symbolic",
-        "webm": "video-x-generic-symbolic",
-        "m4v": "video-x-generic-symbolic",
-        "mpeg": "video-x-generic-symbolic",
-        "mpg": "video-x-generic-symbolic",
-        "mp3": "audio-x-generic-symbolic",
-        "flac": "audio-x-generic-symbolic",
-        "wav": "audio-x-generic-symbolic",
-        "ogg": "audio-x-generic-symbolic",
-        "m4a": "audio-x-generic-symbolic",
-        "pdf": "document-send-symbolic",
-        "epub": "document-send-symbolic",
-        "zip": "package-x-generic-symbolic",
-        "tar": "package-x-generic-symbolic",
-        "gz": "package-x-generic-symbolic",
-        "xz": "package-x-generic-symbolic",
-        "7z": "package-x-generic-symbolic",
-        "rar": "package-x-generic-symbolic"
-    }
     property var heldResults: []
     property bool holdingResults: false
     property bool hoverSuppressed: false
@@ -153,11 +122,6 @@ Item {
             cursor = found + 1;
         }
         return score;
-    }
-    function getFileIcon(filename) {
-        var ext = filename.split('.').pop().toLowerCase();
-        var icon = extensionMap[ext];
-        return icon ? icon : "text-x-generic-symbolic";
     }
     function isImageFile(filename) {
         if (!filename)
@@ -457,22 +421,6 @@ Item {
             readonly property bool isSelected: index === searchRoot.selectedIndex
             readonly property bool isUnicode: isEmoji && modelData.characterKind === "unicode"
             readonly property var itemData: !isClipboard ? modelData.data : null
-            readonly property string shellIconKind: {
-                if (!isApp || !itemData)
-                    return "";
-                var id = typeof itemData === "string" ? itemData : String(itemData.id || "").trim();
-                id = id.toLowerCase();
-                if (id.endsWith(".desktop"))
-                    id = id.slice(0, -8);
-                if (id === "sownteeshell-settings" || id === "sownteeshell-calendar" || id === "sownteeshell-connect")
-                    return id.slice("sownteeshell-".length);
-                var icon = typeof itemData === "object" ? String(itemData.icon || "").trim().toLowerCase() : "";
-                if (icon.endsWith(".svg") || icon.endsWith(".png"))
-                    icon = icon.replace(/\.(svg|png)$/, "");
-                if (icon === "sownteeshell-settings" || icon === "sownteeshell-calendar" || icon === "sownteeshell-connect")
-                    return icon.slice("sownteeshell-".length);
-                return "";
-            }
             readonly property real totalHeight: 92
 
             function characterSubtitle() {
@@ -612,6 +560,14 @@ Item {
                         Item {
                             id: iconContainer
 
+                            readonly property string fileIconName: {
+                                if (delegateRoot.isFile)
+                                    return delegateRoot.itemData?.name ?? "";
+                                if (!delegateRoot.isClipboard)
+                                    return "";
+                                const clip = delegateRoot.clipData;
+                                return clip.kind === "file" || (clip.kind === "files" && !clip.sourcePath.endsWith("/")) ? clip.title : "";
+                            }
                             readonly property color iconColor: delegateRoot.isSelected ? delegateRoot.accentColor : Config.md3.on_surface_variant
                             readonly property string imagePreviewSource: {
                                 if (isClipboard) {
@@ -645,7 +601,7 @@ Item {
                                 border.width: 1
                                 color: Config.md3.surface_container_high
                                 radius: 14
-                                visible: !iconContainer.isImagePreview && !isEmoji
+                                visible: !iconContainer.fileIconName && !iconContainer.isImagePreview && !delegateRoot.isEmoji
 
                                 Behavior on border.color {
                                     SequentialAnimation {
@@ -693,24 +649,31 @@ Item {
                                     }
                                 }
                             }
-                            SownteeAppIcon {
+                            LauncherAppIcon {
                                 anchors.centerIn: parent
+                                entry: delegateRoot.isApp ? delegateRoot.itemData : null
                                 height: 38
-                                kind: delegateRoot.shellIconKind
-                                visible: delegateRoot.shellIconKind !== ""
+                                visible: delegateRoot.isApp
                                 width: height
                             }
+                            Loader {
+                                active: iconContainer.fileIconName !== "" && filePreview.status !== Image.Ready
+                                anchors.fill: parent
 
-                            // Show standard IconImage for apps, non-image files, and text clipboard items
+                                sourceComponent: LauncherFileIcon {
+                                    fileName: iconContainer.fileIconName
+                                    fontFamily: Config.fontName
+                                }
+                            }
                             IconImage {
                                 id: standardIcon
 
                                 anchors.centerIn: parent
-                                height: isApp ? 38 : 28
+                                height: 28
                                 mipmap: true
                                 smooth: true
-                                source: isClipboard ? Quickshell.iconPath(clipData.iconName || "edit-copy-symbolic") : Quickshell.iconPath(isApp ? (itemData.icon || "application-x-executable") : (isFolder ? "folder-symbolic" : getFileIcon(itemData.name)))
-                                visible: !iconContainer.isImagePreview && !isEmoji
+                                source: visible ? Quickshell.iconPath(isFolder ? "folder-symbolic" : (clipData.iconName || "edit-copy-symbolic")) : ""
+                                visible: delegateRoot.isFolder || (delegateRoot.isClipboard && !iconContainer.fileIconName && !iconContainer.isImagePreview)
                                 width: height
                             }
                             ColorOverlay {
@@ -741,6 +704,8 @@ Item {
 
                             // Show real Image preview for images, video frames, and clipboard images
                             Image {
+                                id: filePreview
+
                                 anchors.fill: parent
                                 asynchronous: true
                                 cache: true

@@ -488,6 +488,7 @@ Item {
 
                                 onSliderMoved: val => {
                                     if (Pipewire.defaultAudioSink && Pipewire.defaultAudioSink.audio) {
+                                        PopupSurfaceService.suppressOsd("volume");
                                         var vols = Pipewire.defaultAudioSink.audio.volumes;
                                         if (vols && vols.length >= 2) {
                                             var maxVol = Math.max(vols[0], vols[1]);
@@ -609,6 +610,7 @@ Item {
                                         newL = currentVol * (1.0 - bal);
                                     }
 
+                                    PopupSurfaceService.suppressOsd("volume");
                                     Pipewire.defaultAudioSink.audio.volumes = [newL, newR];
                                 }
                             }
@@ -757,7 +759,8 @@ Item {
                                 value: Pipewire.defaultAudioSource ? Pipewire.defaultAudioSource.audio.volume : 0.0
 
                                 onSliderMoved: val => {
-                                    if (Pipewire.defaultAudioSource) {
+                                    if (Pipewire.defaultAudioSource && Pipewire.defaultAudioSource.audio) {
+                                        PopupSurfaceService.suppressOsd("mic");
                                         Pipewire.defaultAudioSource.audio.volume = val;
                                     }
                                 }

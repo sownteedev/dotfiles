@@ -57,6 +57,7 @@ QtObject {
         }
     }
     property string osdIndicator: ""
+    property string osdInteractionScreenName: ""
     property Timer osdReleaseTimer: Timer {
         interval: Config.animationDuration(260) + 40
         repeat: false
@@ -68,6 +69,7 @@ QtObject {
     }
     property int osdRevision: 0
     property string osdScreenName: ""
+    property var osdSuppressedUntil: ({})
     property bool osdSurfaceRequested: false
     property var screenshotNotificationQueues: ({})
     property var screenshotNotificationSurfaceRequests: ({})
@@ -176,9 +178,7 @@ QtObject {
         screenshotNotificationQueued(screenName);
     }
     function isManagedScreenshotNotification(notification) {
-        var matchingSummary = String(notification.summary || "").toLowerCase().indexOf("screenshot captured") !== -1;
-        var recentCapture = CaptureService.screenshotCapturedAt > 0 && Date.now() - CaptureService.screenshotCapturedAt < 10000;
-        return matchingSummary && (CaptureService.screenshotBusy || recentCapture);
+        return notification.appName === "Screenshot" && notification.summary === "Screenshot captured" && notification.body === CaptureService.screenshotPath && CaptureService.screenshotPath !== "";
     }
     function maximumAudioVolume(audio) {
         if (!audio)
@@ -209,7 +209,7 @@ QtObject {
             return;
 
         if (isManagedScreenshotNotification(notification)) {
-            if (!QuickSettingsService.dndActive && Config.captureScreenshotAction === "notification")
+            if (!StateManager.sessionLocked && !QuickSettingsService.dndActive && Config.captureScreenshotAction === "notification")
                 enqueueScreenshotNotification(notification);
             return;
         }
@@ -235,6 +235,37 @@ QtObject {
             delete requests[screenName];
         notificationSurfaceRequests = requests;
     }
+    function setOsdInteraction(screenName, interacting) {
+        if (interacting && osdActive && screenName === osdScreenName) {
+            osdInteractionScreenName = screenName;
+            osdHideTimer.stop();
+        } else if (!interacting && osdInteractionScreenName === screenName) {
+            osdInteractionScreenName = "";
+            if (osdActive)
+                osdHideTimer.restart();
+        }
+    }
+    function setOsdValue(value) {
+        var maximum = osdIndicator === "volume" ? Config.audioMaxVolume : 1.0;
+        var nextValue = Math.max(0, Math.min(maximum, Number(value) || 0));
+        if (osdIndicator === "brightness") {
+            if (BrightnessService.available)
+                BrightnessService.setValue(nextValue);
+            return;
+        }
+        var node = osdIndicator === "volume" ? Pipewire.defaultAudioSink : osdIndicator === "mic" ? Pipewire.defaultAudioSource : null;
+        if (!node || !node.audio)
+            return;
+        var volumes = node.audio.volumes;
+        if (osdIndicator === "volume" && volumes && volumes.length >= 2) {
+            var maximumVolume = Math.max.apply(Math, volumes);
+            node.audio.volumes = volumes.map(function (volume) {
+                return maximumVolume > 0 ? volume * nextValue / maximumVolume : nextValue;
+            });
+        } else {
+            node.audio.volume = nextValue;
+        }
+    }
     function setScreenshotNotificationSurfaceRequested(screenName, requested) {
         var requests = Object.assign({}, screenshotNotificationSurfaceRequests);
         if (requested)
@@ -244,6 +275,8 @@ QtObject {
         screenshotNotificationSurfaceRequests = requests;
     }
     function showOsd(type) {
+        if (Date.now() < (osdSuppressedUntil[type.replace("-mute", "")] || 0))
+            return;
         if (!Config.osdEnabled)
             return;
         if ((type === "volume" || type === "volume-mute") && !Config.osdShowVolume)
@@ -253,7 +286,7 @@ QtObject {
         if (type === "brightness" && !Config.osdShowBrightness)
             return;
 
-        var screenName = targetScreenName();
+        var screenName = osdInteractionScreenName || targetScreenName();
         if (screenName === "")
             return;
         osdReleaseTimer.stop();
@@ -262,7 +295,19 @@ QtObject {
         osdSurfaceRequested = true;
         osdActive = true;
         osdRevision += 1;
-        osdHideTimer.restart();
+        if (osdInteractionScreenName === "")
+            osdHideTimer.restart();
+    }
+    function suppressOsd(type) {
+        var deadlines = Object.assign({}, osdSuppressedUntil);
+        deadlines[type] = Date.now() + 600;
+        osdSuppressedUntil = deadlines;
+        if (osdActive && osdIndicator.replace("-mute", "") === type) {
+            osdHideTimer.stop();
+            osdInteractionScreenName = "";
+            osdActive = false;
+            osdReleaseTimer.restart();
+        }
     }
     function takeNotifications(screenName) {
         var queue = notificationQueues[screenName] || [];

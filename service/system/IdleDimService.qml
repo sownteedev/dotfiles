@@ -10,7 +10,7 @@ QtObject {
 
     property bool active: false
     property IdleMonitor activityMonitor: IdleMonitor {
-        enabled: root.policyEnabled
+        enabled: Config.idleEnabled
         respectInhibitors: false
         timeout: 1
 
@@ -90,7 +90,7 @@ QtObject {
     readonly property int normalLockTimeout: Math.max(0, QuickSettingsService.effectiveIdleLockTimeout)
     readonly property string normalSleepAction: QuickSettingsService.effectiveIdleSleepAction
     property IdleMonitor normalSuspendMonitor: IdleMonitor {
-        enabled: root.policyEnabled && !Config.idleRespectInhibitors && root.normalSuspendTimeout > 0 && root.normalSleepAction !== "none"
+        enabled: root.sleepPolicyEnabled && !Config.idleRespectInhibitors && root.normalSuspendTimeout > 0 && root.normalSleepAction !== "none"
         respectInhibitors: false
         timeout: root.normalSuspendTimeout
 
@@ -102,9 +102,9 @@ QtObject {
     readonly property int normalSuspendTimeout: Math.max(0, QuickSettingsService.effectiveIdleSuspendTimeout)
     // Keep the in-process fallback independent of swayidle recreation so a
     // shell reload cannot leave every idle action disabled.
-    readonly property bool policyEnabled: Config.idleEnabled && !QuickSettingsService.caffeineEnabled
+    readonly property bool policyEnabled: Config.idleEnabled && !QuickSettingsService.idleDisplayInhibited
     property Process powerOffProcess: Process {
-        command: ["niri", "msg", "action", "power-off-monitors"]
+        command: CompositorService.powerOffCommand
 
         onExited: (exitCode, exitStatus) => {
             if (exitCode !== 0) {
@@ -124,6 +124,7 @@ QtObject {
         }
     }
     property bool previewing: false
+    readonly property bool sleepPolicyEnabled: Config.idleEnabled && !QuickSettingsService.idleSleepInhibited
     property Process sleepProcess: Process {
         onExited: (exitCode, exitStatus) => {
             if (exitCode !== 0)
@@ -149,20 +150,22 @@ QtObject {
         active = false;
     }
     function lockAndPowerOff() {
+        if (!policyEnabled)
+            return;
         if (!StateManager.sessionLocked && normalLockTimeout > 0 && normalLockTimeout <= normalDisplayTimeout)
             lockSession();
 
         Qt.callLater(root.powerOffMonitors);
     }
     function lockSession() {
-        if (StateManager.sessionLocked)
+        if (!policyEnabled || StateManager.sessionLocked)
             return;
 
         console.info("[IdleDimService] Locking idle session");
         StateManager.lockScreen();
     }
     function powerOffMonitors() {
-        if (powerOffProcess.running)
+        if (!policyEnabled || monitorsPoweredOff || powerOffProcess.running)
             return;
         monitorsPoweredOff = true;
         console.info("[IdleDimService] Powering off monitors after", StateManager.sessionLocked ? lockedDisplayTimeout : normalDisplayTimeout, "seconds");
@@ -176,7 +179,7 @@ QtObject {
         previewTimer.restart();
     }
     function requestSleep() {
-        if (sleepProcess.running || normalSleepAction === "none")
+        if (!sleepPolicyEnabled || sleepProcess.running || normalSleepAction === "none")
             return;
         if (Config.idleLockBeforeSleep)
             lockSession();
@@ -206,10 +209,17 @@ QtObject {
             faceRetryTimer.restart();
     }
     function show() {
+        if (!policyEnabled || monitorsPoweredOff)
+            return;
         previewTimer.stop();
         previewOpacity = -1;
         previewing = false;
         console.info("[IdleDimService] Starting idle dim");
         active = true;
+    }
+
+    onPolicyEnabledChanged: {
+        if (!policyEnabled && !previewing)
+            hide();
     }
 }

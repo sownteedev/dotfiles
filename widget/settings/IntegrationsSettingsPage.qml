@@ -2,7 +2,6 @@ import "../../"
 import "../../components"
 import "../../service"
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 import Quickshell
 
@@ -12,7 +11,7 @@ Item {
     property string baselineState: ""
     readonly property bool headerActionEnabled: !SettingsHubService.busy
     readonly property string headerActionIcon: "document-save-symbolic"
-    readonly property string headerActionText: SettingsHubService.busy ? "Saving…" : "Apply & save"
+    readonly property string headerActionText: SettingsHubService.busy ? qsTr("Saving…") : qsTr("Apply & save")
     readonly property bool headerActionVisible: true
     readonly property bool headerResetVisible: baselineState !== "" && JSON.stringify(currentState()) !== baselineState
     property bool revealApiKey: false
@@ -78,234 +77,215 @@ Item {
 
         target: WeatherService
     }
-    ScrollView {
-        id: scroll
+    SettingsPageContent {
+        id: pageContent
 
         anchors.fill: parent
-        contentHeight: content.implicitHeight
-        contentWidth: availableWidth
+        scrollBarColor: Config.md3.primary
 
-        ScrollBar.horizontal: SlimScrollBar {
-            accentColor: Config.md3.error
-        }
-        ScrollBar.vertical: SlimScrollBar {
-            accentColor: Config.md3.error
-        }
+        SettingsIntegrationCard {
+            id: weatherIntegration
 
-        GridLayout {
-            id: content
+            accentColor: Config.md3.primary
+            actionIcon: WeatherService.detectingLocation ? "process-stop-symbolic" : "find-location-symbolic"
+            actionText: WeatherService.detectingLocation ? qsTr("Cancel") : qsTr("Detect")
+            actionVisible: true
+            iconName: "weather-clear-symbolic"
+            note: qsTr("OpenWeatherMap coordinates and credentials")
+            statusColor: WeatherService.locationDetectionError ? Config.md3.error : locationField.text !== "" && apiField.text !== "" ? Config.md3.primary : Config.md3.tertiary
+            statusIcon: WeatherService.detectingLocation ? "process-working-symbolic" : WeatherService.locationDetectionError ? "dialog-error-symbolic" : locationField.text !== "" && apiField.text !== "" ? "emblem-ok-symbolic" : "dialog-information-symbolic"
+            statusText: WeatherService.detectingLocation ? qsTr("Detecting") : WeatherService.locationDetectionError ? qsTr("Error") : locationField.text !== "" && apiField.text !== "" ? qsTr("Ready") : qsTr("Setup")
+            title: qsTr("Weather")
 
-            columnSpacing: 12
-            columns: 1
-            rowSpacing: 12
-            uniformCellWidths: true
-            width: scroll.availableWidth
-            x: (scroll.availableWidth - width) / 2
-
-            SettingsIntegrationCard {
-                id: weatherIntegration
-
-                accentColor: Config.md3.primary
-                actionIcon: WeatherService.detectingLocation ? "process-stop-symbolic" : "find-location-symbolic"
-                actionText: WeatherService.detectingLocation ? qsTr("Cancel location detection") : qsTr("Detect location")
-                actionVisible: true
-                iconName: "weather-clear-symbolic"
-                note: qsTr("OpenWeatherMap coordinates and credentials")
-                statusColor: WeatherService.locationDetectionError ? Config.md3.error : locationField.text !== "" && apiField.text !== "" ? Config.md3.secondary : Config.md3.tertiary
-                statusIcon: WeatherService.detectingLocation ? "process-working-symbolic" : WeatherService.locationDetectionError ? "dialog-error-symbolic" : locationField.text !== "" && apiField.text !== "" ? "emblem-ok-symbolic" : "dialog-information-symbolic"
-                statusText: WeatherService.detectingLocation ? qsTr("Detecting") : WeatherService.locationDetectionError ? qsTr("Location error") : locationField.text !== "" && apiField.text !== "" ? qsTr("Ready") : qsTr("Setup")
-                title: qsTr("Weather")
-
-                onActionClicked: {
-                    if (WeatherService.detectingLocation)
-                        WeatherService.cancelLocationDetection();
-                    else
-                        WeatherService.detectLocation();
-                }
-
-                GridLayout {
-                    id: weatherFields
-
-                    Layout.fillWidth: true
-                    columnSpacing: 12
-                    columns: width >= 720 ? 2 : 1
-                    rowSpacing: 10
-                    uniformCellWidths: true
-
-                    SettingsTextField {
-                        id: locationField
-
-                        Layout.fillWidth: true
-                        label: qsTr("Location")
-                        placeholder: "21.03,105.85"
-                    }
-                    SettingsTextField {
-                        id: apiField
-
-                        Layout.fillWidth: true
-                        actionIcon: root.revealApiKey ? "view-conceal-symbolic" : "view-reveal-symbolic"
-                        echoMode: root.revealApiKey ? TextInput.Normal : TextInput.Password
-                        label: qsTr("OpenWeatherMap API key")
-                        placeholder: qsTr("Enter API key")
-
-                        onActionClicked: root.revealApiKey = !root.revealApiKey
-                    }
-                    Text {
-                        Layout.columnSpan: weatherFields.columns
-                        Layout.fillWidth: true
-                        color: WeatherService.locationDetectionError ? Config.md3.error : Config.alpha(Config.md3.on_surface, 0.58)
-                        font.family: Config.fontName
-                        font.letterSpacing: Md3.typeScale.bodyMedium.letterSpacing
-                        font.pixelSize: Md3.typeScale.bodyMedium.size
-                        font.weight: Md3.typeScale.bodyMedium.weight
-                        lineHeight: Md3.typeScale.bodyMedium.lineHeight
-                        lineHeightMode: Text.FixedHeight
-                        text: WeatherService.locationDetectionStatus
-                        visible: text !== ""
-                        wrapMode: Text.Wrap
-                    }
-                }
+            onActionClicked: {
+                if (WeatherService.detectingLocation)
+                    WeatherService.cancelLocationDetection();
+                else
+                    WeatherService.detectLocation();
             }
-            SettingsIntegrationCard {
-                id: klipyIntegration
 
-                accentColor: Config.md3.primary
-                actionIcon: "external-link-symbolic"
-                actionText: qsTr("Get KLIPY API key")
-                actionVisible: true
-                iconName: "applications-internet-symbolic"
-                note: qsTr("GIF and sticker provider for Launcher; the key is stored in private runtime settings")
-                statusColor: klipyApiKeyField.text !== "" ? Config.md3.secondary : Config.md3.tertiary
-                statusIcon: klipyApiKeyField.text !== "" ? "emblem-ok-symbolic" : "dialog-information-symbolic"
-                statusText: klipyApiKeyField.text !== "" ? qsTr("Configured") : qsTr("Setup required")
-                title: qsTr("KLIPY")
+            GridLayout {
+                id: weatherFields
 
-                onActionClicked: Quickshell.execDetached(DefaultAppsService.openUrl("https://partner.klipy.com"))
+                Layout.fillWidth: true
+                columnSpacing: 12
+                columns: width >= 580 ? 2 : 1
+                rowSpacing: 10
+                uniformCellWidths: true
 
                 SettingsTextField {
-                    id: klipyApiKeyField
+                    id: locationField
 
                     Layout.fillWidth: true
-                    actionIcon: root.revealKlipyApiKey ? "view-conceal-symbolic" : "view-reveal-symbolic"
-                    echoMode: root.revealKlipyApiKey ? TextInput.Normal : TextInput.Password
-                    label: qsTr("API key")
-                    placeholder: qsTr("Enter KLIPY API key")
+                    label: qsTr("Location")
+                    placeholder: "21.03,105.85"
+                }
+                SettingsTextField {
+                    id: apiField
 
-                    onActionClicked: root.revealKlipyApiKey = !root.revealKlipyApiKey
+                    Layout.fillWidth: true
+                    actionIcon: root.revealApiKey ? "view-conceal-symbolic" : "view-reveal-symbolic"
+                    echoMode: root.revealApiKey ? TextInput.Normal : TextInput.Password
+                    label: qsTr("OpenWeatherMap API key")
+                    placeholder: qsTr("Enter API key")
+
+                    onActionClicked: root.revealApiKey = !root.revealApiKey
+                }
+                Text {
+                    Layout.columnSpan: weatherFields.columns
+                    Layout.fillWidth: true
+                    color: WeatherService.locationDetectionError ? Config.md3.error : Config.md3.on_surface_variant
+                    font.family: Config.fontName
+                    font.letterSpacing: Md3.typeScale.bodyMedium.letterSpacing
+                    font.pixelSize: Md3.typeScale.bodyMedium.size
+                    font.weight: Md3.typeScale.bodyMedium.weight
+                    lineHeight: Md3.typeScale.bodyMedium.lineHeight
+                    lineHeightMode: Text.FixedHeight
+                    text: WeatherService.locationDetectionStatus
+                    visible: text !== ""
+                    wrapMode: Text.Wrap
                 }
             }
-            SettingsIntegrationCard {
-                id: engineIntegration
+        }
+        SettingsIntegrationCard {
+            id: klipyIntegration
 
-                accentColor: Config.md3.error
-                actionIcon: "view-refresh-symbolic"
-                actionText: qsTr("Rescan Wallpaper Engine")
-                actionVisible: true
-                iconName: "applications-games-symbolic"
-                note: EngineWallpaperService.errorMessage || qsTr("Steam Workshop paths and account access")
-                statusColor: EngineWallpaperService.availabilityKnown ? (EngineWallpaperService.available ? Config.md3.secondary : Config.md3.error) : Config.md3.tertiary
-                statusIcon: EngineWallpaperService.availabilityKnown ? (EngineWallpaperService.available ? "emblem-ok-symbolic" : "dialog-error-symbolic") : "process-working-symbolic"
-                statusText: EngineWallpaperService.availabilityKnown ? (EngineWallpaperService.available ? qsTr("Ready") : qsTr("Unavailable")) : qsTr("Checking")
-                title: qsTr("Wallpaper Engine")
+            accentColor: Config.md3.primary
+            actionIcon: "external-link-symbolic"
+            actionText: qsTr("Get key")
+            actionVisible: true
+            iconName: "applications-internet-symbolic"
+            note: qsTr("GIF and sticker provider for Launcher; stored in private runtime settings")
+            statusColor: klipyApiKeyField.text !== "" ? Config.md3.primary : Config.md3.tertiary
+            statusIcon: klipyApiKeyField.text !== "" ? "emblem-ok-symbolic" : "dialog-information-symbolic"
+            statusText: klipyApiKeyField.text !== "" ? qsTr("Configured") : qsTr("Setup")
+            title: qsTr("KLIPY")
 
-                onActionClicked: EngineWallpaperService.refresh()
+            onActionClicked: Quickshell.execDetached(DefaultAppsService.openUrl("https://partner.klipy.com"))
 
-                GridLayout {
-                    id: engineFields
+            SettingsTextField {
+                id: klipyApiKeyField
+
+                Layout.fillWidth: true
+                actionIcon: root.revealKlipyApiKey ? "view-conceal-symbolic" : "view-reveal-symbolic"
+                echoMode: root.revealKlipyApiKey ? TextInput.Normal : TextInput.Password
+                label: qsTr("API key")
+                placeholder: qsTr("Enter KLIPY API key")
+
+                onActionClicked: root.revealKlipyApiKey = !root.revealKlipyApiKey
+            }
+        }
+        SettingsIntegrationCard {
+            id: engineIntegration
+
+            accentColor: Config.md3.secondary
+            actionIcon: "view-refresh-symbolic"
+            actionText: qsTr("Rescan")
+            actionVisible: true
+            iconName: "applications-games-symbolic"
+            note: EngineWallpaperService.errorMessage || qsTr("Steam Workshop paths and account access")
+            statusColor: EngineWallpaperService.availabilityKnown ? (EngineWallpaperService.available ? Config.md3.primary : Config.md3.error) : Config.md3.tertiary
+            statusIcon: EngineWallpaperService.availabilityKnown ? (EngineWallpaperService.available ? "emblem-ok-symbolic" : "dialog-error-symbolic") : "process-working-symbolic"
+            statusText: EngineWallpaperService.availabilityKnown ? (EngineWallpaperService.available ? qsTr("Ready") : qsTr("Unavailable")) : qsTr("Checking")
+            title: qsTr("Wallpaper Engine")
+
+            onActionClicked: EngineWallpaperService.refresh()
+
+            GridLayout {
+                id: engineFields
+
+                Layout.fillWidth: true
+                columnSpacing: 12
+                columns: width >= 580 ? 2 : 1
+                rowSpacing: 10
+                uniformCellWidths: true
+
+                SettingsTextField {
+                    id: engineAssetsField
 
                     Layout.fillWidth: true
-                    columnSpacing: 12
-                    columns: width >= 760 ? 2 : 1
-                    rowSpacing: 10
-                    uniformCellWidths: true
+                    actionIcon: "folder-open-symbolic"
+                    label: qsTr("Wallpaper Engine assets")
+                    placeholder: "~/.local/share/Steam/steamapps/common/wallpaper_engine/assets"
 
-                    SettingsTextField {
-                        id: engineAssetsField
-
-                        Layout.fillWidth: true
-                        actionIcon: "folder-open-symbolic"
-                        label: qsTr("Wallpaper Engine assets")
-                        placeholder: "~/.local/share/Steam/steamapps/common/wallpaper_engine/assets"
-
-                        onActionClicked: SettingsHubService.filePickerDialog.open(engineAssetsField, "file://" + Config.expandHomePath("~"), true)
-                    }
-                    SettingsTextField {
-                        id: engineWorkshopField
-
-                        Layout.fillWidth: true
-                        actionIcon: "folder-open-symbolic"
-                        label: qsTr("Workshop folder")
-                        placeholder: "~/.local/share/Steam/steamapps/workshop/content/431960"
-
-                        onActionClicked: SettingsHubService.filePickerDialog.open(engineWorkshopField, "file://" + Config.expandHomePath("~"), true)
-                    }
-                    SettingsTextField {
-                        id: steamUsernameField
-
-                        Layout.fillWidth: true
-                        label: qsTr("Steam username")
-                        placeholder: qsTr("Account name used by SteamCMD")
-                    }
-                    SettingsTextField {
-                        id: steamApiKeyField
-
-                        Layout.fillWidth: true
-                        actionIcon: root.revealSteamApiKey ? "view-conceal-symbolic" : "view-reveal-symbolic"
-                        echoMode: root.revealSteamApiKey ? TextInput.Normal : TextInput.Password
-                        label: qsTr("Steam Web API key")
-                        placeholder: qsTr("Required for Workshop search")
-
-                        onActionClicked: root.revealSteamApiKey = !root.revealSteamApiKey
-                    }
+                    onActionClicked: SettingsHubService.filePickerDialog.open(engineAssetsField, "file://" + Config.expandHomePath("~"), true)
                 }
-                WebAccountConnectRow {
-                    connection: WebAccountService.steam
-                    providerName: qsTr("Steam")
+                SettingsTextField {
+                    id: engineWorkshopField
+
+                    Layout.fillWidth: true
+                    actionIcon: "folder-open-symbolic"
+                    label: qsTr("Workshop folder")
+                    placeholder: "~/.local/share/Steam/steamapps/workshop/content/431960"
+
+                    onActionClicked: SettingsHubService.filePickerDialog.open(engineWorkshopField, "file://" + Config.expandHomePath("~"), true)
+                }
+                SettingsTextField {
+                    id: steamUsernameField
+
+                    Layout.fillWidth: true
+                    label: qsTr("Steam username")
+                    placeholder: qsTr("Account name used by SteamCMD")
+                }
+                SettingsTextField {
+                    id: steamApiKeyField
+
+                    Layout.fillWidth: true
+                    actionIcon: root.revealSteamApiKey ? "view-conceal-symbolic" : "view-reveal-symbolic"
+                    echoMode: root.revealSteamApiKey ? TextInput.Normal : TextInput.Password
+                    label: qsTr("Steam Web API key")
+                    placeholder: qsTr("Required for Workshop search")
+
+                    onActionClicked: root.revealSteamApiKey = !root.revealSteamApiKey
                 }
             }
-            SettingsIntegrationCard {
-                id: wallhavenIntegration
+            WebAccountConnectRow {
+                connection: WebAccountService.steam
+                providerName: qsTr("Steam")
+            }
+        }
+        SettingsIntegrationCard {
+            id: wallhavenIntegration
 
-                accentColor: Config.md3.tertiary
-                iconName: "preferences-desktop-wallpaper-symbolic"
-                note: qsTr("Optional account access for collections and NSFW results")
-                statusColor: wallhavenApiKeyField.text !== "" ? Config.md3.secondary : Config.md3.tertiary
-                statusIcon: wallhavenApiKeyField.text !== "" ? "emblem-ok-symbolic" : "dialog-information-symbolic"
-                statusText: wallhavenApiKeyField.text !== "" ? qsTr("API key configured") : qsTr("Optional")
-                title: qsTr("Wallhaven")
+            accentColor: Config.md3.tertiary
+            iconName: "preferences-desktop-wallpaper-symbolic"
+            note: qsTr("Optional account access for collections and NSFW results")
+            statusColor: wallhavenApiKeyField.text !== "" ? Config.md3.primary : Config.md3.tertiary
+            statusIcon: wallhavenApiKeyField.text !== "" ? "emblem-ok-symbolic" : "dialog-information-symbolic"
+            statusText: wallhavenApiKeyField.text !== "" ? qsTr("Configured") : qsTr("Optional")
+            title: qsTr("Wallhaven")
 
-                GridLayout {
-                    id: wallhavenFields
+            GridLayout {
+                id: wallhavenFields
+
+                Layout.fillWidth: true
+                columnSpacing: 12
+                columns: width >= 580 ? 2 : 1
+                rowSpacing: 10
+                uniformCellWidths: true
+
+                SettingsTextField {
+                    id: wallhavenUsernameField
 
                     Layout.fillWidth: true
-                    columnSpacing: 12
-                    columns: width >= 720 ? 2 : 1
-                    rowSpacing: 10
-                    uniformCellWidths: true
-
-                    SettingsTextField {
-                        id: wallhavenUsernameField
-
-                        Layout.fillWidth: true
-                        label: qsTr("Wallhaven username")
-                        placeholder: qsTr("Required for Collections")
-                    }
-                    SettingsTextField {
-                        id: wallhavenApiKeyField
-
-                        Layout.fillWidth: true
-                        actionIcon: root.revealWallhavenApiKey ? "view-conceal-symbolic" : "view-reveal-symbolic"
-                        echoMode: root.revealWallhavenApiKey ? TextInput.Normal : TextInput.Password
-                        label: qsTr("Wallhaven API key")
-                        placeholder: qsTr("Optional for Browse, required for account access")
-
-                        onActionClicked: root.revealWallhavenApiKey = !root.revealWallhavenApiKey
-                    }
+                    label: qsTr("Wallhaven username")
+                    placeholder: qsTr("Required for Collections")
                 }
-                WebAccountConnectRow {
-                    connection: WebAccountService.wallhaven
-                    providerName: qsTr("Wallhaven")
+                SettingsTextField {
+                    id: wallhavenApiKeyField
+
+                    Layout.fillWidth: true
+                    actionIcon: root.revealWallhavenApiKey ? "view-conceal-symbolic" : "view-reveal-symbolic"
+                    echoMode: root.revealWallhavenApiKey ? TextInput.Normal : TextInput.Password
+                    label: qsTr("Wallhaven API key")
+                    placeholder: qsTr("Optional for Browse, required for account access")
+
+                    onActionClicked: root.revealWallhavenApiKey = !root.revealWallhavenApiKey
                 }
+            }
+            WebAccountConnectRow {
+                connection: WebAccountService.wallhaven
+                providerName: qsTr("Wallhaven")
             }
         }
     }

@@ -15,8 +15,10 @@ Item {
     readonly property var allDaySegments: buildAllDaySegments(events)
     property bool available: false
     readonly property int currentDayIndex: dayDifference(weekStart, now)
-    readonly property real dayWidth: Math.max(0, (timelineFlickable.width - timeGutterWidth) / 7)
+    property int dayCount: 7
+    readonly property real dayWidth: Math.max(0, (timelineFlickable.width - timeGutterWidth) / effectiveDayCount)
     property var draggedCard: null
+    readonly property int effectiveDayCount: Math.max(1, dayCount)
     readonly property bool eventDragging: draggedCard !== null
     property var events: []
     property var hiddenCalendars: ({})
@@ -86,7 +88,7 @@ Item {
         if (occurrenceStart >= rangeEnd || occurrenceEnd <= rangeStart)
             return;
 
-        for (var day = 0; day < 7; ++day) {
+        for (var day = 0; day < effectiveDayCount; ++day) {
             var dayStart = addDays(rangeStart, day);
             var dayEnd = addDays(dayStart, 1);
             if (occurrenceStart >= dayEnd || occurrenceEnd <= dayStart)
@@ -111,7 +113,7 @@ Item {
         var result = [];
         var source = sourceEvents || events || [];
         var rangeStart = startOfDay(weekStart);
-        var rangeEnd = addDays(rangeStart, 7);
+        var rangeEnd = addDays(rangeStart, effectiveDayCount);
 
         for (var i = 0; i < source.length; ++i) {
             var eventData = source[i];
@@ -130,7 +132,7 @@ Item {
                 if (eventStart >= rangeEnd || eventEnd <= rangeStart)
                     continue;
 
-                for (var day = 0; day < 7; ++day) {
+                for (var day = 0; day < effectiveDayCount; ++day) {
                     var dayStart = addDays(rangeStart, day);
                     var dayEnd = addDays(dayStart, 1);
                     if (eventStart < dayEnd && eventEnd > dayStart) {
@@ -142,13 +144,13 @@ Item {
                 }
             } else {
                 var durationDays = Math.max(1, Math.ceil((eventEnd.getTime() - eventStart.getTime()) / 86400000));
-                for (var occurrenceOffset = -durationDays; occurrenceOffset < 7; ++occurrenceOffset) {
+                for (var occurrenceOffset = -durationDays; occurrenceOffset < effectiveDayCount; ++occurrenceOffset) {
                     var occurrenceStart = addDays(rangeStart, occurrenceOffset);
                     if (!CalendarService.eventOccursOnDay(eventData, occurrenceStart))
                         continue;
 
                     var occurrenceEnd = addDays(occurrenceStart, durationDays);
-                    for (var day = 0; day < 7; ++day) {
+                    for (var day = 0; day < effectiveDayCount; ++day) {
                         var dayStart = addDays(rangeStart, day);
                         var dayEnd = addDays(dayStart, 1);
                         if (occurrenceStart < dayEnd && occurrenceEnd > dayStart) {
@@ -167,7 +169,7 @@ Item {
         var result = [];
         var source = events || [];
         var rangeStart = startOfDay(weekStart);
-        var rangeEnd = addDays(rangeStart, 7);
+        var rangeEnd = addDays(rangeStart, effectiveDayCount);
 
         for (var i = 0; i < source.length; ++i) {
             var eventData = source[i];
@@ -186,7 +188,7 @@ Item {
                 if (eventStart >= rangeEnd || eventEnd <= rangeStart)
                     continue;
 
-                for (var day = 0; day < 7; ++day) {
+                for (var day = 0; day < effectiveDayCount; ++day) {
                     var dayStart = addDays(rangeStart, day);
                     var dayEnd = addDays(dayStart, 1);
                     if (eventStart >= dayEnd || eventEnd <= dayStart)
@@ -209,7 +211,7 @@ Item {
             } else {
                 var durationMs = Math.max(15 * 60000, eventEnd.getTime() - eventStart.getTime());
                 var durationDays = Math.max(1, Math.ceil(durationMs / 86400000));
-                for (var occurrenceOffset = -durationDays; occurrenceOffset < 7; ++occurrenceOffset) {
+                for (var occurrenceOffset = -durationDays; occurrenceOffset < effectiveDayCount; ++occurrenceOffset) {
                     var occurrenceDay = addDays(rangeStart, occurrenceOffset);
                     if (!CalendarService.eventOccursOnDay(eventData, occurrenceDay))
                         continue;
@@ -254,7 +256,7 @@ Item {
     function dayIndexForX(value) {
         if (dayWidth <= 0)
             return -1;
-        return Math.max(0, Math.min(6, Math.floor((value - timeGutterWidth) / dayWidth)));
+        return Math.max(0, Math.min(effectiveDayCount - 1, Math.floor((value - timeGutterWidth) / dayWidth)));
     }
     function eventColor(eventData) {
         var candidate = eventData && eventData.calendarColor ? String(eventData.calendarColor) : "";
@@ -310,7 +312,7 @@ Item {
     }
     function layoutOverlaps(segments) {
         var laidOut = [];
-        for (var day = 0; day < 7; ++day) {
+        for (var day = 0; day < effectiveDayCount; ++day) {
             var daySegments = [];
             for (var i = 0; i < segments.length; ++i) {
                 if (segments[i].dayIndex === day)
@@ -346,7 +348,7 @@ Item {
     }
     function maximumAllDayCount() {
         var maximum = 0;
-        for (var day = 0; day < 7; ++day)
+        for (var day = 0; day < effectiveDayCount; ++day)
             maximum = Math.max(maximum, allDayForDay(day).length);
         return maximum;
     }
@@ -571,8 +573,7 @@ Item {
     }
     Rectangle {
         anchors.fill: parent
-        color: Config.alpha(Config.md3.surface_container_low, Config.lightTheme ? 0.72 : 0.34)
-        radius: 22
+        color: "transparent"
     }
     Column {
         anchors.fill: parent
@@ -580,19 +581,17 @@ Item {
         Item {
             id: calendarHeader
 
-            height: 76 + root.allDayLaneHeight
+            height: 72 + root.allDayLaneHeight
             width: parent.width
 
             Rectangle {
                 anchors.fill: parent
-                color: Config.alpha(Config.md3.surface, Config.lightTheme ? 0.62 : 0.18)
-                topLeftRadius: 22
-                topRightRadius: 22
+                color: Config.md3.surface_container_lowest
             }
             Row {
                 id: dayHeaderRow
 
-                height: 76
+                height: 72
                 width: parent.width
 
                 Item {
@@ -612,7 +611,7 @@ Item {
                     }
                 }
                 Repeater {
-                    model: 7
+                    model: root.effectiveDayCount
 
                     Item {
                         id: dayHeader
@@ -626,7 +625,7 @@ Item {
                         Accessible.name: Config.calendarShowLunar ? qsTr("%1, lunar %2").arg(Qt.formatDate(dayHeader.value, Qt.DefaultLocaleLongDate)).arg(dayHeader.lunarLabel) : Qt.formatDate(dayHeader.value, Qt.DefaultLocaleLongDate)
                         Accessible.role: Accessible.Button
                         height: dayHeaderRow.height
-                        width: Math.max(0, (dayHeaderRow.width - root.timeGutterWidth) / 7)
+                        width: Math.max(0, (dayHeaderRow.width - root.timeGutterWidth) / root.effectiveDayCount)
 
                         Column {
                             anchors.centerIn: parent
@@ -634,13 +633,12 @@ Item {
 
                             Text {
                                 anchors.horizontalCenter: parent.horizontalCenter
-                                color: dayHeader.index >= 5 ? Config.md3.tertiary : Config.md3.on_surface_variant
-                                font.capitalization: Font.AllUppercase
+                                color: (dayHeader.value.getDay() === 0 || dayHeader.value.getDay() === 6) ? Config.md3.tertiary : Config.md3.on_surface_variant
                                 font.family: Config.fontName
                                 font.letterSpacing: Md3.typeScale.labelMedium.letterSpacing
                                 font.pixelSize: Md3.typeScale.labelMedium.size
-                                font.weight: 600
-                                text: Qt.formatDate(dayHeader.value, "ddd")
+                                font.weight: 500
+                                text: root.effectiveDayCount === 1 ? Qt.formatDate(dayHeader.value, "dddd") : Qt.formatDate(dayHeader.value, "ddd")
                             }
                             Rectangle {
                                 anchors.horizontalCenter: parent.horizontalCenter
@@ -702,7 +700,7 @@ Item {
                     }
                 }
                 Repeater {
-                    model: 7
+                    model: root.effectiveDayCount
 
                     Item {
                         id: allDayColumn
@@ -711,7 +709,7 @@ Item {
                         required property int index
 
                         height: parent.height
-                        width: Math.max(0, (calendarHeader.width - root.timeGutterWidth) / 7)
+                        width: Math.max(0, (calendarHeader.width - root.timeGutterWidth) / root.effectiveDayCount)
 
                         ListView {
                             id: allDayList
@@ -808,7 +806,7 @@ Item {
             }
             Rectangle {
                 anchors.bottom: parent.bottom
-                color: Config.alpha(Config.md3.on_surface, 0.08)
+                color: Config.alpha(Config.md3.outline_variant, Config.lightTheme ? 0.44 : 0.32)
                 height: 1
                 width: parent.width
             }
@@ -897,7 +895,7 @@ Item {
                             return;
                         }
 
-                        root.hoverDayIndex = Math.max(0, Math.min(6, Math.floor((mouse.x - root.timeGutterWidth) / root.dayWidth)));
+                        root.hoverDayIndex = Math.max(0, Math.min(root.effectiveDayCount - 1, Math.floor((mouse.x - root.timeGutterWidth) / root.dayWidth)));
                         root.hoverMinutes = root.snappedMinutesForY(mouse.y, false);
                     }
                     onPressed: mouse => {
@@ -1062,6 +1060,14 @@ Item {
                         }
                     }
                 }
+                Rectangle {
+                    color: Config.alpha(Config.md3.primary, Config.lightTheme ? 0.04 : 0.045)
+                    height: timelineCanvas.height
+                    visible: root.currentDayIndex >= 0 && root.currentDayIndex < root.effectiveDayCount
+                    width: root.dayWidth
+                    x: root.timeGutterWidth + root.currentDayIndex * root.dayWidth
+                    y: 0
+                }
                 Repeater {
                     model: 25
 
@@ -1075,12 +1081,12 @@ Item {
                         Rectangle {
                             anchors.left: parent.left
                             anchors.leftMargin: root.timeGutterWidth
-                            color: Config.alpha(Config.md3.on_surface, index % 6 === 0 ? 0.1 : 0.065)
+                            color: Config.alpha(Config.md3.outline_variant, index % 6 === 0 ? 0.34 : 0.20)
                             height: 1
                             width: parent.width - root.timeGutterWidth
                         }
                         Rectangle {
-                            color: Config.md3.outline_variant
+                            color: Config.alpha(Config.md3.outline_variant, 0.45)
                             height: 1
                             width: 8
                             x: root.timeGutterWidth - width
@@ -1101,12 +1107,12 @@ Item {
                     }
                 }
                 Repeater {
-                    model: 8
+                    model: root.effectiveDayCount + 1
 
                     Rectangle {
                         required property int index
 
-                        color: Config.alpha(Config.md3.on_surface, 0.065)
+                        color: Config.alpha(Config.md3.outline_variant, 0.24)
                         height: timelineCanvas.height
                         width: 1
                         x: root.timeGutterWidth + index * root.dayWidth
@@ -1115,7 +1121,7 @@ Item {
                 Rectangle {
                     color: Config.md3.error
                     height: 2
-                    visible: root.currentDayIndex >= 0 && root.currentDayIndex < 7
+                    visible: root.currentDayIndex >= 0 && root.currentDayIndex < root.effectiveDayCount
                     width: root.dayWidth
                     x: root.timeGutterWidth + root.currentDayIndex * root.dayWidth
                     y: (root.now.getHours() * 60 + root.now.getMinutes()) / 60 * root.hourHeight
@@ -1168,10 +1174,12 @@ Item {
                             return "none";
                         }
 
+                        border.color: Config.alpha(accentColor, eventMouse.containsMouse ? 0.65 : 0.42)
+                        border.width: 1
                         clip: true
-                        color: eventMouse.containsMouse ? Config.alpha(accentColor, Config.lightTheme ? 0.32 : 0.52) : Config.alpha(accentColor, Config.lightTheme ? 0.24 : 0.42)
+                        color: eventMouse.containsMouse ? Config.alpha(accentColor, Config.lightTheme ? 0.30 : 0.44) : Config.alpha(accentColor, Config.lightTheme ? 0.22 : 0.34)
                         height: baseHeight + (dragMode === "end" ? resizeDeltaMinutes / 60 * root.hourHeight : dragMode === "start" ? -resizeDeltaMinutes / 60 * root.hourHeight : 0)
-                        radius: 11
+                        radius: 9
                         width: Math.max(16, laneWidth - 2)
                         x: root.timeGutterWidth + modelData.dayIndex * root.dayWidth + 4 + modelData.lane * laneWidth
                         y: modelData.startMinutes / 60 * root.hourHeight + 1 + (dragMode === "start" ? resizeDeltaMinutes / 60 * root.hourHeight : 0)
@@ -1406,7 +1414,7 @@ Item {
                                     eventCard.resizeDeltaMinutes = Math.max(minimumResizeDelta, Math.min(maximumResizeDelta, resizeDelta));
                                     return;
                                 }
-                                var dayDelta = Math.max(-eventCard.modelData.dayIndex, Math.min(6 - eventCard.modelData.dayIndex, Math.round(deltaX / Math.max(1, root.dayWidth))));
+                                var dayDelta = Math.max(-eventCard.modelData.dayIndex, Math.min((root.effectiveDayCount - 1) - eventCard.modelData.dayIndex, Math.round(deltaX / Math.max(1, root.dayWidth))));
                                 var minuteDelta = Math.round((deltaY / Math.max(1, root.hourHeight) * 60) / 15) * 15;
                                 var minimumDelta = Math.ceil(-eventCard.modelData.startMinutes / 15) * 15;
                                 var maximumStart = 1440 - Math.max(15, Number(eventCard.modelData.durationMinutes || 15));
@@ -1466,8 +1474,7 @@ Item {
 
         Rectangle {
             anchors.fill: parent
-            color: Config.alpha(Config.md3.surface, Config.lightTheme ? 0.78 : 0.64)
-            radius: 22
+            color: Config.md3.surface
         }
         Column {
             anchors.centerIn: parent

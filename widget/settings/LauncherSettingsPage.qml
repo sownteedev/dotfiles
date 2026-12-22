@@ -10,7 +10,7 @@ Item {
     property string baselineState: ""
     readonly property bool headerActionEnabled: !SettingsHubService.busy
     readonly property string headerActionIcon: "document-save-symbolic"
-    readonly property string headerActionText: SettingsHubService.busy ? "Saving…" : "Apply & save"
+    readonly property string headerActionText: SettingsHubService.busy ? qsTr("Saving…") : qsTr("Apply & save")
     readonly property bool headerActionVisible: true
     readonly property bool headerResetVisible: baselineState !== "" && JSON.stringify(currentState()) !== baselineState
 
@@ -18,7 +18,7 @@ Item {
         return {
             "launcherFuzzySearch": fuzzyToggle.checked,
             "launcherClipboardAutoPaste": autoPasteToggle.checked,
-            "launcherMaxResults": Number(maxResultsField.text),
+            "launcherMaxResults": maxResultsField.text.trim() === "" ? Config.launcherMaxResults : Number(maxResultsField.text),
             "launcherClipboardEnabled": clipboardToggle.checked,
             "launcherFilesEnabled": filesToggle.checked,
             "launcherCalculatorAngleMode": calculatorAngleChoice.value,
@@ -75,90 +75,70 @@ Item {
 
         anchors.fill: parent
 
-        SettingsSectionCard {
-            Layout.columnSpan: pageContent.columnCount
-            Layout.fillWidth: true
+        SettingsExpressiveGroup {
             accentColor: Config.md3.primary
-            compact: true
-            headerOutside: true
             iconName: "system-search-symbolic"
-            note: "Search behavior shared by applications and every optional provider"
-            title: "Search"
+            note: qsTr("Search behavior shared by applications and every optional provider")
+            title: qsTr("Search")
 
-            GridLayout {
-                Layout.fillWidth: true
-                columnSpacing: 10
-                columns: 1
-                rowSpacing: 10
-                uniformCellWidths: true
+            SettingsControlRow {
+                controlWidth: 160
+                label: qsTr("Maximum results")
+                note: qsTr("Allowed range: 5–50 results")
 
                 SettingsTextField {
                     id: maxResultsField
 
                     Layout.fillWidth: true
-                    label: "Maximum results"
+                    fieldHeight: 42
+                    label: qsTr("Maximum results")
                     placeholder: "20"
+                    showLabel: false
 
                     inputItem.validator: IntValidator {
                         bottom: 5
                         top: 50
                     }
                 }
-                SettingsToggleTile {
-                    id: fuzzyToggle
+            }
+            SettingsToggleTile {
+                id: fuzzyToggle
 
-                    label: "Fuzzy matching"
-                    note: "Match ordered characters when needed"
+                label: qsTr("Fuzzy matching")
+                note: qsTr("Match ordered characters when needed")
+            }
+            SettingsToggleTile {
+                id: autoPasteToggle
 
-                    onToggled: value => checked = value
-                }
-                SettingsToggleTile {
-                    id: autoPasteToggle
-
-                    label: "Automatic clipboard paste"
-                    note: "Paste into the previously focused app"
-
-                    onToggled: value => checked = value
-                }
+                label: qsTr("Automatic clipboard paste")
+                note: qsTr("Paste into the previously focused app")
             }
         }
-        SettingsSectionCard {
-            Layout.fillWidth: true
+        SettingsExpressiveGroup {
             accentColor: Config.md3.secondary
-            compact: true
-            headerOutside: true
             iconName: "view-grid-symbolic"
-            note: "Applications remain the default provider and cannot be disabled"
-            title: "Providers"
+            note: qsTr("Applications remain the default provider and cannot be disabled")
+            title: qsTr("Providers")
 
-            GridLayout {
-                Layout.fillWidth: true
-                columnSpacing: 10
-                columns: 1
-                rowSpacing: 10
-                uniformCellWidths: true
+            SettingsToggleTile {
+                id: clipboardToggle
 
-                SettingsToggleTile {
-                    id: clipboardToggle
+                label: qsTr("Clipboard")
+            }
+            SettingsToggleTile {
+                id: filesToggle
 
-                    label: "Clipboard"
+                label: qsTr("Files")
+            }
+            SettingsToggleTile {
+                id: calculatorToggle
 
-                    onToggled: value => checked = value
-                }
-                SettingsToggleTile {
-                    id: filesToggle
+                label: qsTr("Calculator")
+            }
+            SettingsExpressiveTile {
+                enabled: calculatorToggle.checked
+                visible: calculatorToggle.checked
 
-                    label: "Files"
-
-                    onToggled: value => checked = value
-                }
-                SettingsToggleTile {
-                    id: calculatorToggle
-
-                    label: "Calculator"
-
-                    onToggled: value => checked = value
-                }
                 SettingsChoiceRow {
                     id: calculatorAngleChoice
 
@@ -176,97 +156,88 @@ Item {
                             "value": "rad"
                         }
                     ]
-
-                    onSelected: value => calculatorAngleChoice.value = value
-                }
-                SettingsToggleTile {
-                    id: emojiToggle
-
-                    label: qsTr("Emoji & Unicode")
-
-                    onToggled: value => checked = value
-                }
-                SettingsToggleTile {
-                    id: gifToggle
-
-                    label: qsTr("GIF Search")
-                    note: qsTr("Online results powered by KLIPY")
-
-                    onToggled: value => checked = value
-                }
-                SettingsToggleTile {
-                    id: stickerToggle
-
-                    label: qsTr("Sticker Search")
-                    note: qsTr("Online results powered by KLIPY")
-
-                    onToggled: value => checked = value
                 }
             }
+            SettingsToggleTile {
+                id: emojiToggle
+
+                label: qsTr("Emoji & Unicode")
+            }
+            SettingsToggleTile {
+                id: gifToggle
+
+                label: qsTr("GIF Search")
+                note: qsTr("Online results powered by KLIPY")
+            }
+            SettingsToggleTile {
+                id: stickerToggle
+
+                label: qsTr("Sticker Search")
+                note: qsTr("Online results powered by KLIPY")
+            }
         }
-        SettingsSectionCard {
-            Layout.fillWidth: true
+        SettingsExpressiveGroup {
             accentColor: Config.md3.tertiary
-            compact: true
-            headerOutside: true
             iconName: "preferences-desktop-keyboard-shortcuts-symbolic"
-            note: "Type the prefix followed by a space to activate a provider"
-            title: "Prefixes"
+            note: qsTr("Type the prefix followed by a space to activate a provider")
+            title: qsTr("Prefixes")
 
-            GridLayout {
-                Layout.fillWidth: true
-                columnSpacing: 12
-                columns: width >= 980 ? 4 : width >= 500 ? 2 : 1
-                rowSpacing: 12
-                uniformCellWidths: true
-
-                SettingsTextField {
-                    id: clipboardPrefixField
-
+            SettingsExpressiveTile {
+                GridLayout {
                     Layout.fillWidth: true
-                    inputItem.maximumLength: 3
-                    label: "Clipboard"
-                    placeholder: "c"
-                }
-                SettingsTextField {
-                    id: filesPrefixField
+                    columnSpacing: 12
+                    columns: width >= 680 ? 3 : width >= 440 ? 2 : 1
+                    rowSpacing: 12
+                    uniformCellWidths: true
 
-                    Layout.fillWidth: true
-                    inputItem.maximumLength: 3
-                    label: "Files"
-                    placeholder: "f"
-                }
-                SettingsTextField {
-                    id: calculatorPrefixField
+                    SettingsTextField {
+                        id: clipboardPrefixField
 
-                    Layout.fillWidth: true
-                    inputItem.maximumLength: 3
-                    label: "Calculator"
-                    placeholder: "="
-                }
-                SettingsTextField {
-                    id: emojiPrefixField
+                        Layout.fillWidth: true
+                        inputItem.maximumLength: 3
+                        label: qsTr("Clipboard")
+                        placeholder: "c"
+                    }
+                    SettingsTextField {
+                        id: filesPrefixField
 
-                    Layout.fillWidth: true
-                    inputItem.maximumLength: 3
-                    label: qsTr("Emoji & Unicode")
-                    placeholder: "e"
-                }
-                SettingsTextField {
-                    id: gifPrefixField
+                        Layout.fillWidth: true
+                        inputItem.maximumLength: 3
+                        label: qsTr("Files")
+                        placeholder: "f"
+                    }
+                    SettingsTextField {
+                        id: calculatorPrefixField
 
-                    Layout.fillWidth: true
-                    inputItem.maximumLength: 3
-                    label: qsTr("GIF Search")
-                    placeholder: "g"
-                }
-                SettingsTextField {
-                    id: stickerPrefixField
+                        Layout.fillWidth: true
+                        inputItem.maximumLength: 3
+                        label: qsTr("Calculator")
+                        placeholder: "="
+                    }
+                    SettingsTextField {
+                        id: emojiPrefixField
 
-                    Layout.fillWidth: true
-                    inputItem.maximumLength: 3
-                    label: qsTr("Sticker Search")
-                    placeholder: "s"
+                        Layout.fillWidth: true
+                        inputItem.maximumLength: 3
+                        label: qsTr("Emoji & Unicode")
+                        placeholder: "e"
+                    }
+                    SettingsTextField {
+                        id: gifPrefixField
+
+                        Layout.fillWidth: true
+                        inputItem.maximumLength: 3
+                        label: qsTr("GIF Search")
+                        placeholder: "g"
+                    }
+                    SettingsTextField {
+                        id: stickerPrefixField
+
+                        Layout.fillWidth: true
+                        inputItem.maximumLength: 3
+                        label: qsTr("Sticker Search")
+                        placeholder: "s"
+                    }
                 }
             }
         }

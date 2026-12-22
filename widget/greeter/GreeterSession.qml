@@ -14,7 +14,7 @@ QtObject {
     property int authenticationRevision: 0
     readonly property bool checkingLockout: lockoutStatusProcess.running || lockoutCheckPending
     readonly property string configuredUser: Quickshell.env("GREETD_DEFAULT_USER") || ""
-    readonly property string defaultSessionId: String(greeterSettings.defaultSession || "niri")
+    readonly property string defaultSessionId: String(greeterSettings.defaultSession || "umbriel")
     readonly property string displayMessage: {
         if (!hasError || !authenticationFailed || lockoutUser !== activeUser || lockoutReason === "")
             return message;
@@ -28,11 +28,11 @@ QtObject {
     }
     readonly property int exitTransitionDuration: 400
     readonly property var fallbackSession: ({
-            "id": "niri",
-            "name": "Niri",
+            "id": "umbriel",
+            "name": "Umbriel",
             "comment": qsTr("Scrollable Wayland compositor"),
-            "desktop": "niri",
-            "command": ["niri-session"]
+            "desktop": "umbriel",
+            "command": ["start-umbriel"]
         })
     readonly property bool greetdAvailable: !pamTestMode && Greetd.available
     property Connections greetdConnections: Connections {
@@ -93,7 +93,7 @@ QtObject {
         adapter: JsonAdapter {
             id: greeterSettings
 
-            property string defaultSession: "niri"
+            property string defaultSession: "umbriel"
             property bool rememberLastSession: false
         }
 
@@ -129,7 +129,8 @@ QtObject {
             }
             var desktop = String(root.selectedSession.desktop || root.selectedSession.id || "");
             var sessionId = String(root.selectedSession.id || desktop);
-            Greetd.launch(root.sessionCommand, ["XDG_SESSION_TYPE=wayland", "XDG_CURRENT_DESKTOP=" + desktop, "XDG_SESSION_DESKTOP=" + sessionId, "DESKTOP_SESSION=" + sessionId], true);
+            var sessionType = String(root.selectedSession.type || "wayland").toLowerCase();
+            Greetd.launch(root.sessionCommand, ["XDG_SESSION_TYPE=" + sessionType, "XDG_CURRENT_DESKTOP=" + desktop, "XDG_SESSION_DESKTOP=" + sessionId, "DESKTOP_SESSION=" + sessionId], true);
         }
     }
     property bool launching: false
@@ -271,19 +272,19 @@ QtObject {
         preferred = preferred.toLowerCase();
 
         var nextIndex = 0;
-        var niriIndex = -1;
+        var umbrielIndex = -1;
         for (var index = 0; index < sessions.length; ++index) {
             var session = sessions[index];
             var sessionId = String(session.id || "").toLowerCase();
             var sessionName = String(session.name || "").toLowerCase();
-            if (sessionId === "niri")
-                niriIndex = index;
+            if (sessionId === "umbriel")
+                umbrielIndex = index;
             if (preferred !== "" && (sessionId === preferred || sessionName === preferred)) {
                 selectedSessionIndex = index;
                 return;
             }
         }
-        selectedSessionIndex = niriIndex >= 0 ? niriIndex : nextIndex;
+        selectedSessionIndex = umbrielIndex >= 0 ? umbrielIndex : nextIndex;
     }
     function authenticationFailureMessage(maxTries) {
         if (authenticationNotices.length > 0)
@@ -318,6 +319,12 @@ QtObject {
         lockoutCheckUser = activeUser;
         lockoutStatusProcess.command = [sessionHelper, "greeter-auth-status", activeUser];
         lockoutStatusProcess.running = true;
+    }
+    function cycleSession() {
+        if (sessions.length <= 1 || working || launching)
+            return;
+
+        selectSession((selectedSessionIndex + 1) % sessions.length);
     }
     function failAuthentication(errorMessage, rejected) {
         launchTimer.stop();

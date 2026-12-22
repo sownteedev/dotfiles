@@ -1048,10 +1048,10 @@ Item {
     Rectangle {
         id: editorCard
 
-        border.color: Config.alpha(Config.md3.on_surface, 0.09)
+        border.color: Config.appPopupOutline
         border.width: 1
-        color: Config.alpha(Config.md3.surface_container, Config.lightTheme ? 0.98 : 0.96)
-        height: Math.min(Math.max(540, editorForm.implicitHeight + 162), Math.max(540, root.height - 48))
+        color: Config.appPopupSurface
+        height: Math.min(Math.max(540, editorForm.implicitHeight + 162), Math.max(0, root.height - 48))
         radius: 24
         scale: root.opened ? 1 : 0.96
         transformOrigin: Item.Center
@@ -1867,6 +1867,7 @@ Item {
         popupY: root.taskDestinationPopupY
         rightMargin: Math.max(12, root.width - editorCard.x - editorCard.width + 8)
         shadowOpacity: 0.5
+        surfaceColor: Config.appPopupSurface
         z: 60
 
         onDismissed: root.taskDestinationPopupOpen = false
@@ -1885,6 +1886,7 @@ Item {
         popupY: root.taskListPopupY
         rightMargin: Math.max(12, root.width - editorCard.x - editorCard.width + 8)
         shadowOpacity: 0.5
+        surfaceColor: Config.appPopupSurface
         z: 60
 
         onDismissed: root.taskListPopupOpen = false
@@ -1906,6 +1908,7 @@ Item {
         popupY: root.calendarPopupY
         rightMargin: Math.max(12, root.width - editorCard.x - editorCard.width + 8)
         shadowOpacity: 0.5
+        surfaceColor: Config.appPopupSurface
         z: 60
 
         onDismissed: root.calendarPopupOpen = false
@@ -1929,6 +1932,7 @@ Item {
         popupY: root.recurrencePopupY
         rightMargin: Math.max(12, root.width - editorCard.x - editorCard.width + 8)
         shadowOpacity: 0.5
+        surfaceColor: Config.appPopupSurface
         z: 60
 
         onDismissed: root.recurrencePopupOpen = false
@@ -1950,6 +1954,7 @@ Item {
         popupY: root.reminderPopupY
         rightMargin: Math.max(12, root.width - editorCard.x - editorCard.width + 8)
         shadowOpacity: 0.5
+        surfaceColor: Config.appPopupSurface
         z: 60
 
         onDismissed: root.reminderPopupOpen = false
@@ -1967,6 +1972,7 @@ Item {
         popupY: root.availabilityPopupY
         rightMargin: Math.max(12, root.width - editorCard.x - editorCard.width + 8)
         shadowOpacity: 0.5
+        surfaceColor: Config.appPopupSurface
         z: 60
 
         onDismissed: root.availabilityPopupOpen = false
@@ -1984,6 +1990,7 @@ Item {
         popupY: root.visibilityPopupY
         rightMargin: Math.max(12, root.width - editorCard.x - editorCard.width + 8)
         shadowOpacity: 0.5
+        surfaceColor: Config.appPopupSurface
         z: 60
 
         onDismissed: root.visibilityPopupOpen = false
@@ -2007,7 +2014,9 @@ Item {
         Rectangle {
             id: recurrenceAdvancedCard
 
-            color: Config.md3.surface_container_high
+            border.color: Config.appPopupOutline
+            border.width: 1
+            color: Config.appPopupSurface
             height: Math.min(advancedColumn.implicitHeight + advancedTitleText.implicitHeight + advancedFooterRow.implicitHeight + Md3.spacing.lg * 2 + Md3.spacing.md * 2, root.height - 32)
             radius: Md3.shape.extraLarge
             width: Math.min(380, root.width - 24)
@@ -2635,6 +2644,7 @@ Item {
         popupY: root.recurrenceAdvancedPopupY + 136
         rightMargin: Math.max(12, root.width - recurrenceAdvancedCard.x - recurrenceAdvancedCard.width + 8)
         shadowOpacity: 0.5
+        surfaceColor: Config.appPopupSurface
         z: 70
 
         onDismissed: root.recurrenceEndPopupOpen = false

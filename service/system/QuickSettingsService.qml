@@ -143,10 +143,12 @@ QtObject {
         }
     }
     readonly property int idleDimDuration: Math.max(0, Config.idleDimDuration)
+    readonly property bool idleDisplayInhibited: caffeineEnabled || (Config.idleRespectInhibitors && MediaService.displayPlaybackActive)
     readonly property bool idlePolicyApplying: idleControlProcess.running || idleSyncPending
     property string idlePolicyError: ""
     property bool idlePolicyReady: false
     readonly property string idleProfileName: !BatteryService.hasBattery ? qsTr("Default") : Config.idleSeparatePowerProfiles ? (usingBatteryIdleProfile ? qsTr("Battery") : qsTr("Plugged in")) : qsTr("Shared")
+    readonly property bool idleSleepInhibited: caffeineEnabled || (Config.idleRespectInhibitors && MediaService.anyPlaying)
     property bool idleSyncPending: false
     property Timer idleSyncTimer: Timer {
         interval: 250
@@ -469,7 +471,7 @@ QtObject {
             return;
         }
         idlePolicyReady = false;
-        idleControlProcess.command = Config.idleEnabled ? [Config.sownteeshellDir + "/scripts/power/idle-session-manager.sh", "apply", String(effectiveIdleLockTimeout), String(effectiveIdleDisplayTimeout), String(effectiveIdleSuspendTimeout), Config.idleLockBeforeSleep ? "true" : "false", String(Config.idleLockedDisplayTimeout), String(root.idleDimDuration), effectiveIdleSleepAction, Config.idleRespectInhibitors ? "true" : "false"] : [Config.sownteeshellDir + "/scripts/power/idle-session-manager.sh", "disable"];
+        idleControlProcess.command = Config.idleEnabled ? [Config.sownteeshellDir + "/scripts/power/idle-session-manager.sh", "apply", String(effectiveIdleLockTimeout), String(effectiveIdleDisplayTimeout), String(effectiveIdleSuspendTimeout), Config.idleLockBeforeSleep ? "true" : "false", String(Config.idleLockedDisplayTimeout), String(root.idleDimDuration), effectiveIdleSleepAction, Config.idleRespectInhibitors ? "true" : "false", idleDisplayInhibited ? "true" : "false", idleSleepInhibited ? "true" : "false"] : [Config.sownteeshellDir + "/scripts/power/idle-session-manager.sh", "disable"];
         idleControlProcess.running = true;
     }
     function timeMinutes(value) {
@@ -534,4 +536,6 @@ QtObject {
             refreshStates();
     }
     onCaffeineEnabledChanged: syncCaffeineInhibitor()
+    onIdleDisplayInhibitedChanged: idleSyncTimer.restart()
+    onIdleSleepInhibitedChanged: idleSyncTimer.restart()
 }

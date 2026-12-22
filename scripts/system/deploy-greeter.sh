@@ -70,7 +70,7 @@ if [ "${1:-}" = "--privileged" ]; then
 vt = 1
 
 [default_session]
-command = "env HOME=$greeter_runtime_dir XDG_CACHE_HOME=$greeter_runtime_dir/cache XDG_CONFIG_HOME=$greeter_runtime_dir/config XDG_DATA_HOME=$greeter_runtime_dir/data GREETD_DEFAULT_USER=$target_user GREETD_SESSION_NAME=Niri GREETD_THEME_PATH=$greeter_theme_dir/colors.json GREETD_BACKGROUND_PATH=$greeter_theme_dir/background.json GREETD_PROFILE_PATH=$greeter_theme_dir/profile.json GREETD_SETTINGS_PATH=$greeter_theme_dir/settings.json SOWNTEE_CORE_BINARY=$greeter_core_binary systemd-cat --identifier=sownteeshell-greeter cage -d -s -m extend -- quickshell --no-color --path $greeter_install_dir"
+command = "env HOME=$greeter_runtime_dir XDG_CACHE_HOME=$greeter_runtime_dir/cache XDG_CONFIG_HOME=$greeter_runtime_dir/config XDG_DATA_HOME=$greeter_runtime_dir/data GREETD_DEFAULT_USER=$target_user GREETD_SESSION_NAME=Umbriel GREETD_THEME_PATH=$greeter_theme_dir/colors.json GREETD_BACKGROUND_PATH=$greeter_theme_dir/background.json GREETD_PROFILE_PATH=$greeter_theme_dir/profile.json GREETD_SETTINGS_PATH=$greeter_theme_dir/settings.json SOWNTEE_CORE_BINARY=$greeter_core_binary systemd-cat --identifier=sownteeshell-greeter cage -d -s -m extend -- quickshell --no-color --path $greeter_install_dir"
 user = "greeter"
 EOF
     install -m 0644 "$config_temp" /etc/greetd/config.toml
@@ -97,12 +97,11 @@ if [ -f "$core_manifest" ] && command -v cargo >/dev/null 2>&1; then
     if [ ! -x "$core_binary" ]; then
         needs_build=true
     else
-        for src in "$sownteeshell_dir/backend/rust/core-daemon/src"/*.rs; do
-            if [ "$src" -nt "$core_binary" ]; then
-                needs_build=true
-                break
-            fi
-        done
+        if [ "$core_manifest" -nt "$core_binary" ] || \
+           [ "${core_manifest%/*}/Cargo.lock" -nt "$core_binary" ] || \
+           [ -n "$(find "${core_manifest%/*}/src" -type f -newer "$core_binary" -print -quit)" ]; then
+            needs_build=true
+        fi
     fi
     if [ "$needs_build" = true ]; then
         echo "[*] Building SownteeShell core daemon..."

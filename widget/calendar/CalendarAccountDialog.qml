@@ -32,8 +32,11 @@ Item {
     signal closed
 
     function close() {
-        if (CalendarService.accountActionBusy)
+        if (!CalendarService.canCancelAccountAction)
             return;
+        CalendarService.cancelAccountAuthentication();
+        clientSecret = "";
+        icloudPassword = "";
         opened = false;
         errorMessage = "";
         closed();
@@ -144,7 +147,7 @@ Item {
         errorMessage = "";
     }
     function submit() {
-        if (!readyToSubmit || CalendarService.accountActionBusy)
+        if (!opened || !readyToSubmit || CalendarService.accountActionBusy)
             return;
         errorMessage = "";
         if (provider === "microsoft") {
@@ -171,7 +174,7 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        color: Config.alpha(Config.md3.scrim, Config.lightTheme ? 0.25 : 0.44)
+        color: Config.appPopupScrim
     }
     WheelHandler {
         blocking: true
@@ -185,7 +188,7 @@ Item {
         propagateComposedEvents: false
 
         onClicked: {
-            if (!CalendarService.accountActionBusy)
+            if (CalendarService.canCancelAccountAction)
                 root.close();
         }
         onWheel: event => event.accepted = true
@@ -200,10 +203,10 @@ Item {
         id: dialogCard
 
         anchors.centerIn: parent
-        border.color: Config.alpha(Config.md3.outline_variant, Config.lightTheme ? 0.42 : 0.24)
+        border.color: Config.appPopupOutline
         border.width: 1
-        color: Config.alpha(Config.md3.surface_container, Config.lightTheme ? 0.995 : 0.985)
-        height: Math.min(root.provider === "icloud" ? 704 : 590, parent.height - 32)
+        color: Config.appPopupSurface
+        height: Math.min(dialogLayout.implicitHeight + 2 * Md3.spacing.md, Math.max(0, parent.height - 32))
         radius: Md3.shape.extraLarge
         scale: root.opened ? 1 : 0.96
         transformOrigin: Item.Center
@@ -232,6 +235,8 @@ Item {
             onWheel: event => event.accepted = true
         }
         ColumnLayout {
+            id: dialogLayout
+
             anchors.fill: parent
             anchors.margins: Md3.spacing.md
             spacing: Md3.spacing.md
@@ -292,13 +297,13 @@ Item {
                         font.weight: Font.Normal
                         lineHeight: Md3.typeScale.bodyMedium.lineHeight
                         lineHeightMode: Text.FixedHeight
-                        text: CalendarService.accountActionBusy ? qsTr("Finish signing in in the browser; this window will close automatically") : root.reconnecting ? qsTr("Sign in with the same account to restore calendar access") : qsTr("All connected calendars appear in the same timeline")
+                        text: CalendarService.accountActionBusy ? qsTr("Finish signing in in the browser, or cancel to try again if sign-in fails") : root.reconnecting ? qsTr("Sign in with the same account to restore calendar access") : qsTr("All connected calendars appear in the same timeline")
                     }
                 }
                 SettingsActionButton {
                     Layout.preferredHeight: 40
                     Layout.preferredWidth: 40
-                    enabled: !CalendarService.accountActionBusy
+                    enabled: CalendarService.canCancelAccountAction
                     iconName: "window-close-symbolic"
                     iconOnly: true
                     text: qsTr("Close")
@@ -312,7 +317,7 @@ Item {
                 Accessible.name: qsTr("Calendar provider")
                 Layout.fillWidth: true
                 Layout.preferredHeight: 56
-                backgroundColor: Config.alpha(Config.md3.surface_container_high, Config.lightTheme ? 0.72 : 0.5)
+                backgroundColor: Config.md3.surface_container_low
                 fontPixelSize: Md3.typeScale.labelLarge.size
                 iconSize: 20
                 minimumSegmentWidth: 0
@@ -371,6 +376,8 @@ Item {
             Flickable {
                 Layout.fillHeight: true
                 Layout.fillWidth: true
+                Layout.minimumHeight: 0
+                Layout.preferredHeight: contentHeight
                 boundsBehavior: Flickable.StopAtBounds
                 clip: true
                 contentHeight: accountFormLoader.status === Loader.Ready && accountFormLoader.item ? accountFormLoader.item.implicitHeight : 0
@@ -444,7 +451,7 @@ Item {
                 }
                 SettingsActionButton {
                     Layout.preferredHeight: 44
-                    enabled: !CalendarService.accountActionBusy
+                    enabled: CalendarService.canCancelAccountAction
                     iconName: "window-close-symbolic"
                     text: qsTr("Cancel")
 
@@ -595,7 +602,6 @@ Item {
     }
 
     component AccountField: FormTextField {
-        backgroundColor: Config.alpha(Config.md3.surface_container_high, Config.lightTheme ? 0.72 : 0.38)
         fieldHeight: 52
         fieldRadius: Md3.shape.large
         focusedBorderColor: Config.alpha(root.providerColor(root.provider), 0.68)
@@ -604,6 +610,7 @@ Item {
         labelFontPixelSize: Md3.typeScale.labelLarge.size
         labelFontWeight: Md3.typeScale.labelLarge.emphasizedWeight
         normalBorderColor: Config.alpha(Config.md3.outline_variant, Config.lightTheme ? 0.38 : 0.24)
+        placeholderColor: Config.alpha(Config.md3.on_surface_variant, 0.68)
         placeholderFontPixelSize: Md3.typeScale.bodyLarge.size
         placeholderFontWeight: Font.Medium
     }

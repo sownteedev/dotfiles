@@ -10,7 +10,7 @@ Item {
     property string baselineState: ""
     readonly property bool headerActionEnabled: !SettingsHubService.busy
     readonly property string headerActionIcon: "document-save-symbolic"
-    readonly property string headerActionText: SettingsHubService.busy ? "Saving…" : "Apply & save"
+    readonly property string headerActionText: SettingsHubService.busy ? qsTr("Saving…") : qsTr("Apply & save")
     readonly property bool headerActionVisible: true
     readonly property bool headerResetVisible: baselineState !== "" && JSON.stringify(currentState()) !== baselineState
     property int notificationCriticalTimeout: 0
@@ -56,14 +56,14 @@ Item {
         return {
             "notificationCriticalTimeout": notificationCriticalTimeout,
             "notificationLowTimeout": notificationLowTimeout,
-            "notificationMaxVisible": Number(maxVisibleField.text),
+            "notificationMaxVisible": maxVisibleField.text.trim() === "" ? Config.notificationMaxVisible : Number(maxVisibleField.text),
             "notificationNormalTimeout": notificationNormalTimeout,
             "notificationPopupDuration": notificationNormalTimeout,
             "notificationPosition": positionChoice.value,
             "notificationLockscreenPrivacy": lockPrivacyChoice.value,
             "notificationShowOnLock": lockPrivacyChoice.value !== "hidden",
             "notificationShowInFullscreen": fullscreenToggle.checked,
-            "notificationHistoryLimit": Number(historyLimitField.text),
+            "notificationHistoryLimit": historyLimitField.text.trim() === "" ? Config.notificationHistoryLimit : Number(historyLimitField.text),
             "notificationHistoryExcludedApps": historyExcludedField.text,
             "notificationBlockedApps": blockedAppsField.text,
             "notificationDndScheduleEnabled": scheduleToggle.checked,
@@ -167,68 +167,67 @@ Item {
 
         anchors.fill: parent
 
-        SettingsSectionCard {
-            Layout.columnSpan: pageContent.columnCount
-            Layout.fillWidth: true
+        onMovementStarted: root.timeoutPopupOpen = false
+
+        SettingsExpressiveGroup {
             accentColor: Config.md3.primary
-            compact: true
-            headerOutside: true
             iconName: "preferences-system-notifications-symbolic"
-            note: "Popup placement and lifetime on the currently focused output"
-            title: "Popups"
+            note: qsTr("Popup placement and lifetime on the currently focused output")
+            title: qsTr("Popups")
 
-            SettingsTextField {
-                id: maxVisibleField
+            SettingsControlRow {
+                controlWidth: 160
+                label: qsTr("Maximum visible")
+                note: qsTr("Concurrent popups shown on screen (1–6)")
 
-                Layout.preferredWidth: 260
-                label: "Maximum visible"
-                placeholder: "3"
+                SettingsTextField {
+                    id: maxVisibleField
 
-                inputItem.validator: IntValidator {
-                    bottom: 1
-                    top: 6
-                }
-            }
-            SettingsChoiceRow {
-                id: positionChoice
+                    Layout.fillWidth: true
+                    fieldHeight: 42
+                    label: qsTr("Maximum visible")
+                    placeholder: "3"
+                    showLabel: false
 
-                Layout.fillWidth: true
-                label: "Position"
-                options: [
-                    {
-                        "label": "Top",
-                        "value": "top"
-                    },
-                    {
-                        "label": "Top right",
-                        "value": "top-right"
-                    },
-                    {
-                        "label": "Bottom right",
-                        "value": "bottom-right"
+                    inputItem.validator: IntValidator {
+                        bottom: 1
+                        top: 6
                     }
-                ]
-
-                onSelected: value => positionChoice.value = value
-            }
-            GridLayout {
-                Layout.fillWidth: true
-                columnSpacing: 10
-                columns: 1
-                rowSpacing: 10
-                uniformCellWidths: true
-
-                SettingsToggleTile {
-                    id: fullscreenToggle
-
-                    label: "Show over fullscreen applications"
-                    note: "Critical items remain in history"
-
-                    onToggled: value => checked = value
                 }
+            }
+            SettingsExpressiveTile {
+                SettingsChoiceRow {
+                    id: positionChoice
+
+                    Layout.fillWidth: true
+                    label: qsTr("Position")
+                    options: [
+                        {
+                            "label": qsTr("Top"),
+                            "value": "top"
+                        },
+                        {
+                            "label": qsTr("Top right"),
+                            "value": "top-right"
+                        },
+                        {
+                            "label": qsTr("Bottom right"),
+                            "value": "bottom-right"
+                        }
+                    ]
+                }
+            }
+            SettingsToggleTile {
+                id: fullscreenToggle
+
+                label: qsTr("Show over fullscreen applications")
+                note: qsTr("Critical items remain in history")
+            }
+            SettingsExpressiveTile {
                 SettingsChoiceRow {
                     id: lockPrivacyChoice
 
+                    Layout.fillWidth: true
                     label: qsTr("Lock screen privacy")
                     note: qsTr("Choose how much notification content is visible before authentication")
                     options: [
@@ -245,16 +244,11 @@ Item {
                             "value": "full"
                         }
                     ]
-
-                    onSelected: value => lockPrivacyChoice.value = value
                 }
             }
         }
-        SettingsSectionCard {
-            Layout.fillWidth: true
+        SettingsExpressiveGroup {
             accentColor: Config.md3.tertiary
-            compact: true
-            headerOutside: true
             iconName: "preferences-system-time-symbolic"
             note: qsTr("Used when an application does not request its own popup lifetime")
             title: qsTr("Notification timeouts")
@@ -281,93 +275,95 @@ Item {
                 onClicked: sourceItem => root.openTimeoutPopup(sourceItem, "critical")
             }
         }
-        SettingsSectionCard {
-            Layout.fillWidth: true
+        SettingsExpressiveGroup {
             accentColor: Config.md3.secondary
-            compact: true
-            headerOutside: true
             iconName: "notifications-disabled-symbolic"
-            note: "Schedule adds to manual Do Not Disturb; it does not overwrite the quick toggle"
-            title: "Do Not Disturb"
+            note: qsTr("Schedule adds to manual Do Not Disturb; it does not overwrite the quick toggle")
+            title: qsTr("Do Not Disturb")
 
-            GridLayout {
-                Layout.fillWidth: true
-                columnSpacing: 10
-                columns: 1
-                rowSpacing: 10
-                uniformCellWidths: true
+            SettingsToggleTile {
+                id: scheduleToggle
 
-                SettingsToggleTile {
-                    id: scheduleToggle
-
-                    label: "Enable schedule"
-                    note: "Supports schedules that cross midnight"
-
-                    onToggled: value => checked = value
-                }
-                SettingsTextField {
-                    id: startField
-
+                label: qsTr("Enable schedule")
+                note: qsTr("Supports schedules that cross midnight")
+            }
+            SettingsExpressiveTile {
+                GridLayout {
                     Layout.fillWidth: true
-                    enabled: scheduleToggle.checked
-                    inputItem.maximumLength: 5
-                    label: "Start (24-hour)"
-                    opacity: enabled ? 1 : 0.45
-                    placeholder: "23:00"
-                }
-                SettingsTextField {
-                    id: endField
+                    columnSpacing: 12
+                    columns: width >= 500 ? 2 : 1
+                    rowSpacing: 12
+                    uniformCellWidths: true
 
-                    Layout.fillWidth: true
-                    enabled: scheduleToggle.checked
-                    inputItem.maximumLength: 5
-                    label: "End (24-hour)"
-                    opacity: enabled ? 1 : 0.45
-                    placeholder: "07:00"
+                    SettingsTextField {
+                        id: startField
+
+                        Layout.fillWidth: true
+                        editable: scheduleToggle.checked
+                        inputItem.maximumLength: 5
+                        label: qsTr("Start (24-hour)")
+                        placeholder: "23:00"
+                    }
+                    SettingsTextField {
+                        id: endField
+
+                        Layout.fillWidth: true
+                        editable: scheduleToggle.checked
+                        inputItem.maximumLength: 5
+                        label: qsTr("End (24-hour)")
+                        placeholder: "07:00"
+                    }
                 }
             }
         }
-        SettingsSectionCard {
-            Layout.fillWidth: true
+        SettingsExpressiveGroup {
             accentColor: Config.md3.tertiary
-            compact: true
-            headerOutside: true
             iconName: "document-properties-symbolic"
-            note: "Use comma-separated application names; matching is case-insensitive"
-            title: "History and application rules"
+            note: qsTr("Use comma-separated application names; matching is case-insensitive")
+            title: qsTr("History and application rules")
 
-            SettingsTextField {
-                id: historyLimitField
+            SettingsControlRow {
+                controlWidth: 160
+                label: qsTr("History limit")
+                note: qsTr("Maximum notifications kept (0–500)")
 
-                Layout.preferredWidth: 260
-                label: "History limit"
-                placeholder: "100"
+                SettingsTextField {
+                    id: historyLimitField
 
-                inputItem.validator: IntValidator {
-                    bottom: 0
-                    top: 500
+                    Layout.fillWidth: true
+                    fieldHeight: 42
+                    label: qsTr("History limit")
+                    placeholder: "100"
+                    showLabel: false
+
+                    inputItem.validator: IntValidator {
+                        bottom: 0
+                        top: 500
+                    }
                 }
             }
-            GridLayout {
-                Layout.fillWidth: true
-                columnSpacing: 12
-                columns: width >= 620 ? 2 : 1
-                rowSpacing: 12
-                uniformCellWidths: true
-
-                SettingsTextField {
-                    id: blockedAppsField
-
+            SettingsExpressiveTile {
+                GridLayout {
                     Layout.fillWidth: true
-                    label: "Disable popups for"
-                    placeholder: "Spotify, Screenshot"
-                }
-                SettingsTextField {
-                    id: historyExcludedField
+                    columnSpacing: 12
+                    columns: width >= 580 ? 2 : 1
+                    rowSpacing: 12
+                    uniformCellWidths: true
 
-                    Layout.fillWidth: true
-                    label: "Do not save history for"
-                    placeholder: "Password Manager"
+                    SettingsTextField {
+                        id: blockedAppsField
+
+                        Layout.fillWidth: true
+                        label: qsTr("Disable popups for")
+                        placeholder: "Spotify, Screenshot"
+                    }
+                    SettingsTextField {
+                        id: historyExcludedField
+
+                        Layout.fillWidth: true
+                        label: qsTr("Do not save history for")
+                        placeholder: "Password Manager"
+                    }
                 }
             }
         }
@@ -384,6 +380,7 @@ Item {
         rightMargin: root.timeoutPopupRightMargin
         rowHeight: 44
         shadowOpacity: 0.5
+        surfaceColor: Config.appPopupSurface
         z: 20
 
         onDismissed: root.timeoutPopupOpen = false

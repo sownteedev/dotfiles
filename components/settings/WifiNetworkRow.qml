@@ -9,6 +9,7 @@ import ".."
 Rectangle {
     id: root
 
+    property bool available: true
     property bool connected: false
     property bool connecting: false
     property string errorMessage: ""
@@ -27,7 +28,7 @@ Rectangle {
     signal settingsRequested
 
     function submitPassword() {
-        if (passwordInput.text.length === 0 || root.connecting)
+        if (!root.available || !root.secured || root.connecting || passwordInput.text.length === 0)
             return;
         var password = passwordInput.text;
         passwordInput.text = "";
@@ -38,7 +39,9 @@ Rectangle {
     border.width: 1
     clip: true
     color: Config.alpha(Config.md3.surface_container, Config.lightTheme ? (rowPointer.containsMouse && !expanded ? 0.66 : 0.56) : (rowPointer.containsMouse && !expanded ? 0.28 : 0.2))
+    enabled: available || expanded
     height: expanded ? 50 + expandedContent.implicitHeight + 16 : 50
+    opacity: enabled ? 1 : 0.5
     radius: 12
     width: ListView.view ? ListView.view.width : implicitWidth
 
@@ -83,7 +86,7 @@ Rectangle {
         onClicked: {
             if (root.connected)
                 return;
-            if (root.saved || !root.secured)
+            if (!root.expanded && (root.saved || !root.secured))
                 root.activateRequested();
             else
                 root.expansionToggleRequested();
@@ -269,11 +272,11 @@ Rectangle {
                 clip: true
                 color: passwordField.showPassword ? (root.errorMessage !== "" ? Config.md3.error : Config.md3.on_surface) : "transparent"
                 echoMode: passwordField.showPassword ? TextInput.Normal : TextInput.Password
-                enabled: !root.connecting
                 font.family: Config.fontName
                 font.pixelSize: 13
                 font.weight: Font.Medium
                 passwordCharacter: "•"
+                readOnly: root.connecting
                 selectedTextColor: passwordField.showPassword ? "white" : "transparent"
                 selectionColor: passwordField.showPassword ? Config.md3.primary : "transparent"
                 verticalAlignment: TextInput.AlignVCenter
@@ -368,7 +371,9 @@ Rectangle {
                 border.color: Config.alpha("#ffffff", 0.10)
                 border.width: 1
                 color: root.connecting ? Config.alpha(Config.md3.primary, 0.65) : connectPointer.containsMouse ? Qt.lighter(Config.md3.primary, 1.10) : Config.md3.primary
+                enabled: root.available && root.secured
                 height: 30
+                opacity: enabled ? 1 : 0.5
                 radius: 7
                 width: 86
 

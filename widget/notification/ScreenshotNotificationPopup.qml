@@ -32,6 +32,7 @@ PanelWindow {
     readonly property bool screenshotReady: screenshotPathReady && screenshotPreview.status === Image.Ready
     readonly property bool screenshotSettled: screenshotReady || screenshotPreviewFailed
     property string summary: ""
+    property string temporaryPath: ""
 
     signal idle
 
@@ -95,7 +96,7 @@ PanelWindow {
     function enqueueNotification(notification, alreadyRetained) {
         if (!notification)
             return false;
-        if (QuickSettingsService.dndActive || Config.captureScreenshotAction !== "notification" || !isScreenshotNotification(notification)) {
+        if (QuickSettingsService.dndActive || Config.captureScreenshotAction !== "notification" || StateManager.sessionLocked || !PopupSurfaceService.isManagedScreenshotNotification(notification)) {
             if (alreadyRetained)
                 NotificationHistory.releasePopup(notification.id, notification);
             return false;
@@ -126,14 +127,16 @@ PanelWindow {
                 NotificationHistory.dismiss(id);
         }
     }
-    function isScreenshotNotification(notification) {
-        var matchingSummary = String(notification.summary || "").toLowerCase().indexOf("screenshot captured") !== -1;
-        var recentCapture = CaptureService.screenshotCapturedAt > 0 && Date.now() - CaptureService.screenshotCapturedAt < 10000;
-        return matchingSummary && (CaptureService.screenshotBusy || recentCapture);
-    }
     function notifyIdleIfReady() {
-        if (empty)
+        if (empty) {
+            releasePreview();
             idle();
+        }
+    }
+    function releasePreview() {
+        if (temporaryPath && temporaryPath === CaptureService.temporaryScreenshot)
+            CaptureService.releaseTemporaryScreenshot();
+        temporaryPath = "";
     }
     function resumeAutoClose() {
         if (!active || qrExpanded || qrScanning || qrPanel.copyBusy || toastHover.hovered || swipeDrag.active)
@@ -164,6 +167,9 @@ PanelWindow {
         toast.swipeOffset = 0;
         qrExpanded = false;
         previewPath = CaptureService.screenshotPath;
+        temporaryPath = CaptureService.temporaryScreenshot;
+        if (temporaryPath)
+            CaptureService.previewExpiry.stop();
         if (notificationObject !== notification) {
             if (!alreadyRetained)
                 NotificationHistory.retainPopup(notification);
@@ -173,7 +179,7 @@ PanelWindow {
         notificationId = notification.id;
         notificationObject = notification;
         summary = notification.summary || qsTr("Screenshot captured");
-        body = notification.body || qsTr("The screenshot is ready.");
+        body = temporaryPath ? qsTr("Temporary preview · Open the editor to save a copy.") : notification.body;
 
         if (screenshotSettled)
             revealToast();
@@ -200,6 +206,7 @@ PanelWindow {
     }
 
     Component.onDestruction: {
+        releasePreview();
         autoCloseTimer.stop();
         pendingShowTimer.stop();
         removeTimer.stop();
@@ -231,15 +238,9 @@ PanelWindow {
         target: QuickSettingsService
     }
     Connections {
-        function onScreenshotCapturedAtChanged() {
-            if (root.notificationObject || root.pendingNotification)
-                root.previewPath = CaptureService.screenshotPath;
-            if (root.pendingNotification && root.screenshotSettled)
-                root.revealToast();
-        }
         function onScreenshotPathChanged() {
-            if (root.notificationObject || root.pendingNotification)
-                root.previewPath = CaptureService.screenshotPath;
+            if (root.previewPath && root.previewPath !== CaptureService.screenshotPath)
+                root.closeToast();
         }
 
         target: CaptureService

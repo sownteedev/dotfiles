@@ -1,10 +1,7 @@
 import ".."
 import "../../"
-import Qt5Compat.GraphicalEffects
 import QtQuick
 import QtQuick.Layouts
-import Quickshell
-import Quickshell.Widgets
 
 Rectangle {
     id: root
@@ -12,8 +9,11 @@ Rectangle {
     property color accentColor: Config.md3.primary
     property int dimDuration: 5
     property int displayTimeout: 600
+    property bool firstInGroup: true
+    property bool lastInGroup: true
     property int lockTimeout: 600
     property string profileLabel: qsTr("Shared policy")
+    property bool segmented: false
     property string sleepAction: "suspend"
     property int sleepTimeout: 0
     readonly property var steps: [
@@ -68,16 +68,23 @@ Rectangle {
         }
     }
 
-    color: Config.alpha(Config.md3.on_surface, 0.035)
-    implicitHeight: summary.implicitHeight + 24
-    radius: 14
+    Layout.fillWidth: true
+    border.color: Config.alpha(Config.md3.outline_variant, Config.lightTheme ? 0.34 : 0.20)
+    border.width: 1
+    bottomLeftRadius: segmented ? (lastInGroup ? 18 : 4) : 16
+    bottomRightRadius: bottomLeftRadius
+    color: Config.md3.surface_container_low
+    implicitHeight: summary.implicitHeight + 28
+    opacity: enabled ? 1 : Md3.state.disabledContent
+    topLeftRadius: segmented ? (firstInGroup ? 18 : 4) : 16
+    topRightRadius: topLeftRadius
 
     ColumnLayout {
         id: summary
 
         anchors.fill: parent
-        anchors.margins: 12
-        spacing: 9
+        anchors.margins: 14
+        spacing: 10
 
         Text {
             Layout.fillWidth: true
@@ -90,7 +97,7 @@ Rectangle {
         GridLayout {
             Layout.fillWidth: true
             columnSpacing: 8
-            columns: root.width >= 760 ? 4 : 2
+            columns: root.width >= 680 ? 4 : 2
             rowSpacing: 8
             uniformCellWidths: true
 
@@ -103,32 +110,35 @@ Rectangle {
                     required property var modelData
 
                     Layout.fillWidth: true
-                    color: Config.alpha(root.accentColor, 0.075)
-                    implicitHeight: 62
-                    radius: 11
+                    border.color: Config.alpha(root.accentColor, 0.22)
+                    border.width: 1
+                    color: Config.md3.surface_container
+                    implicitHeight: 64
+                    radius: 12
 
                     RowLayout {
                         anchors.fill: parent
                         anchors.margins: 10
-                        spacing: 9
+                        spacing: 10
 
                         Rectangle {
-                            Layout.preferredHeight: 32
-                            Layout.preferredWidth: 32
-                            color: Config.alpha(root.accentColor, 0.14)
-                            radius: 10
+                            Layout.preferredHeight: 38
+                            Layout.preferredWidth: 38
+                            color: Config.alpha(root.accentColor, Config.lightTheme ? 0.14 : 0.16)
+                            radius: 11
 
                             Md3Icon {
                                 anchors.centerIn: parent
                                 color: root.accentColor
                                 filled: true
                                 name: stepTile.modelData.icon
-                                size: 17
+                                size: 22
                             }
                         }
                         ColumnLayout {
                             Layout.fillWidth: true
-                            spacing: 1
+                            Layout.minimumWidth: 0
+                            spacing: 2
 
                             Text {
                                 Layout.fillWidth: true

@@ -11,19 +11,18 @@ Item {
 
     // Dropdown popup state
     property string activeDropdown: ""
-
-    // Array of all connected outputs from Niri
-    readonly property var allOutputs: DisplayService.outputs
+    readonly property var allOutputs: DisplayService.activeOutputs
     readonly property real brightnessValue: Math.round(DisplayBrightnessService.value * 100)
 
     // Draft coordinate management for screen rearranging
     property var draftPositions: ({})
+    property string draftTopology: ""
     property bool hasChanges: false
     readonly property string internalHardwareId: DisplayService.internalHardwareId
-
-    // KDL extra features (VRR, focus-at-startup)
-    readonly property var kdlOptions: DisplayService.kdlOptions
     property bool monitorDragActive: false
+
+    // Output features (VRR, startup focus)
+    readonly property var outputOptions: DisplayService.outputOptions
     property real popupAnchorWidth: 0
     property real popupAnchorX: -1
     property var popupModel: []
@@ -36,14 +35,14 @@ Item {
     // Selected output for configuration
     property string selectedOutputName: ""
 
-    // Dropdown target output name (for sed queries)
+    // Dropdown target output name (for output updates)
     property string targetOutput: ""
 
     function applyDrafts() {
-        DisplayService.applyPositions(draftPositions);
-        hasChanges = false;
+        if (hasChanges && DisplayService.applyPositions(draftPositions))
+            hasChanges = false;
     }
-    function getKdlOption(outputName, optionName) {
+    function getOutputOption(outputName, optionName) {
         return DisplayService.optionEnabled(outputName, optionName);
     }
     function getOutputsToUpdate(output) {
@@ -64,10 +63,10 @@ Item {
         return DisplayService.vrrMode(outputName);
     }
     function getVrrModeLabel(mode) {
-        if (mode === "on")
+        if (mode === "always")
             return qsTr("On");
-        if (mode === "on-demand")
-            return qsTr("On Demand");
+        if (mode === "fullscreen")
+            return qsTr("Fullscreen");
         return qsTr("Off");
     }
     function handleMonitorDrop(draggedIndex, currentVisualX, currentVisualY, visualW, visualH) {
@@ -86,12 +85,7 @@ Item {
                 continue;
             var out = displayPageRoot.allOutputs[i];
 
-            var log = out.logical || {
-                x: 0,
-                y: 0,
-                width: 1920,
-                height: 1080
-            };
+            var log = out.logical;
 
             // Calculate base position using draft coordinates
             var dx = log.x;
@@ -120,12 +114,7 @@ Item {
             return;
 
         var anchorOut = displayPageRoot.allOutputs[closestIndex];
-        var anchorLog = anchorOut.logical || {
-            x: 0,
-            y: 0,
-            width: 1920,
-            height: 1080
-        };
+        var anchorLog = anchorOut.logical;
 
         // Calculate anchor base position using draft coordinates
         var adx = anchorLog.x;
@@ -149,12 +138,7 @@ Item {
         var newX = adx;
         var newY = ady;
 
-        var draggedLog = draggedNotif.logical || {
-            x: 0,
-            y: 0,
-            width: 1920,
-            height: 1080
-        };
+        var draggedLog = draggedNotif.logical;
 
         if (Math.abs(dx) / anchorW > Math.abs(dy) / anchorH) {
             if (dx > 0) {
@@ -174,15 +158,16 @@ Item {
             }
         }
 
-        // Update draft coordinate locally (no instant save to KDL)
         if (displayPageRoot.draftPositions && displayPageRoot.draftPositions[draggedNotif.name]) {
             displayPageRoot.draftPositions[draggedNotif.name].x = newX;
             displayPageRoot.draftPositions[draggedNotif.name].y = newY;
 
             // Re-assign object to trigger QML property bindings update
             displayPageRoot.draftPositions = Object.assign({}, displayPageRoot.draftPositions);
-            displayPageRoot.hasChanges = true;
-            layoutArea.updateLayoutGeometry();
+            displayPageRoot.hasChanges = allOutputs.some(output => {
+                const draft = draftPositions[output.name];
+                return draft.x !== output.logical.x || draft.y !== output.logical.y;
+            });
         }
     }
     function modeTarget(value) {
@@ -212,7 +197,7 @@ Item {
         displayPageRoot.popupX = coords.x;
         displayPageRoot.popupAnchorWidth = Math.min(44, row.width);
         displayPageRoot.popupAnchorX = coords.x + Math.max(0, row.width - displayPageRoot.popupAnchorWidth);
-        displayPageRoot.popupWidth = row.width;
+        displayPageRoot.popupWidth = activeDropName === "mirrorSource" ? Math.min(Math.max(row.width, 240), displayPageRoot.width - coords.x - 12) : row.width;
         displayPageRoot.popupOpen = true;
     }
     function openPrimaryOutputPopup(outputName, sourceItem) {
@@ -266,8 +251,6 @@ Item {
         return result;
     }
     function popupItemChecked(item) {
-        if (activeDropdown === "mirrorScaling")
-            return DisplayService.mirrorScaling === item.value;
         if (activeDropdown === "mirrorSource")
             return DisplayService.mirrorSourceName === item.value;
         if (activeDropdown === "primaryOutput")
@@ -292,10 +275,8 @@ Item {
             return resolution === item.value;
         }
         if (activeDropdown === "refreshRate") {
-            var refreshRate = 0;
-            if (output.current_mode >= 0 && output.current_mode < output.modes.length)
-                refreshRate = output.modes[output.current_mode].refresh_rate / 1000;
-            return Math.abs(refreshRate - parseFloat(item.value)) < 0.05;
+            const current = output.modes[output.current_mode];
+            return !!current && current.refresh_rate === Math.round(parseFloat(item.value) * 1000);
         }
         if (activeDropdown === "vrr")
             return getVrrMode(targetOutput) === item.value;
@@ -310,18 +291,15 @@ Item {
         for (var i = 0; i < displayPageRoot.allOutputs.length; i++) {
             var out = displayPageRoot.allOutputs[i];
             drafts[out.name] = {
-                x: out.logical ? out.logical.x : 0,
-                y: out.logical ? out.logical.y : 0
+                x: out.logical.x,
+                y: out.logical.y
             };
         }
         displayPageRoot.draftPositions = drafts;
         displayPageRoot.hasChanges = false;
     }
     function selectPopupItem(item) {
-        if (!item)
-            return;
-        if (activeDropdown === "mirrorScaling") {
-            DisplayService.setMirrorScaling(item.value);
+        if (!item || !outputByName(targetOutput)) {
             popupOpen = false;
             return;
         }
@@ -341,23 +319,20 @@ Item {
             updateConfig(targetOutput, activeDropdown, value);
         } else if (activeDropdown === "resolution") {
             var dimensions = value.split("x");
-            var rate = 60;
-            if (output) {
+            var selectedMode = null;
+            if (output && output.modes) {
                 for (var modeIndex = 0; modeIndex < output.modes.length; ++modeIndex) {
                     var candidateMode = output.modes[modeIndex];
-                    if (candidateMode.width === parseInt(dimensions[0], 10) && candidateMode.height === parseInt(dimensions[1], 10))
-                        rate = Math.max(rate, candidateMode.refresh_rate / 1000);
+                    if (candidateMode.width === parseInt(dimensions[0], 10) && candidateMode.height === parseInt(dimensions[1], 10) && (!selectedMode || candidateMode.refresh_rate > selectedMode.refresh_rate))
+                        selectedMode = candidateMode;
                 }
             }
-            updateConfig(targetOutput, "mode", dimensions[0] + "x" + dimensions[1] + "@" + rate.toFixed(3));
+            if (selectedMode)
+                updateConfig(targetOutput, "mode", selectedMode.width + "x" + selectedMode.height + "@" + (selectedMode.refresh_rate / 1000).toFixed(3));
         } else if (activeDropdown === "refreshRate") {
-            var width = 1920;
-            var height = 1080;
-            if (output && output.current_mode >= 0 && output.current_mode < output.modes.length) {
-                width = output.modes[output.current_mode].width;
-                height = output.modes[output.current_mode].height;
-            }
-            updateConfig(targetOutput, "mode", width + "x" + height + "@" + parseFloat(value).toFixed(3));
+            const current = output.modes[output.current_mode];
+            if (current)
+                updateConfig(targetOutput, "mode", current.width + "x" + current.height + "@" + parseFloat(value).toFixed(3));
         } else if (activeDropdown === "vrr") {
             updateVrrMode(targetOutput, value);
         }
@@ -376,23 +351,20 @@ Item {
     anchors.fill: parent
 
     onAllOutputsChanged: {
-        if (allOutputs.length === 0) {
-            selectedOutputName = "";
-            draftPositions = ({});
-            hasChanges = false;
-            return;
+        const topology = JSON.stringify(allOutputs.map(output => [output.name, output.config_name]).sort());
+        if (draftTopology !== topology) {
+            popupOpen = false;
+            targetOutput = "";
+            draftTopology = topology;
+            resetDrafts();
+        } else if (!hasChanges) {
+            resetDrafts();
         }
-        var found = false;
-        for (var i = 0; i < allOutputs.length; ++i) {
-            if (allOutputs[i].name === selectedOutputName) {
-                found = true;
-                break;
-            }
-        }
-        if (!found)
-            selectedOutputName = allOutputs[0].name;
-        DisplayBrightnessService.selectOutput(selectedOutputName);
-        resetDrafts();
+        monitorDragActive = false;
+        if (!outputByName(selectedOutputName))
+            selectedOutputName = allOutputs.length ? allOutputs[0].name : "";
+        else
+            DisplayBrightnessService.selectOutput(selectedOutputName);
     }
     onSelectedOutputNameChanged: DisplayBrightnessService.selectOutput(selectedOutputName)
     onVisibleChanged: {
@@ -483,7 +455,10 @@ Item {
                             opacity: enabled ? 1 : 0.4
                             value: DisplayBrightnessService.value
 
-                            onSliderMoved: value => DisplayBrightnessService.setValue(value)
+                            onSliderMoved: value => {
+                                PopupSurfaceService.suppressOsd("brightness");
+                                DisplayBrightnessService.setValue(value);
+                            }
                         }
                     }
                 }
@@ -624,7 +599,7 @@ Item {
                             {
                                 label: DisplayService.hasInternalOutput ? "Internal only" : "PC screen only",
                                 value: DisplayService.hasInternalOutput ? "internal" : "primary",
-                                enabled: DisplayService.hasInternalOutput || displayPageRoot.allOutputs.length > 0
+                                enabled: DisplayService.outputs.length > 0
                             },
                             {
                                 label: "Duplicate",
@@ -663,7 +638,8 @@ Item {
                         font.weight: Md3.typeScale.bodyMedium.weight
                         lineHeight: Md3.typeScale.bodyMedium.lineHeight
                         lineHeightMode: Text.FixedHeight
-                        text: DisplayService.displayModeApplying ? "Applying display mode…" : DisplayService.displayModeError !== "" ? DisplayService.displayModeError : DisplayService.displayMode === "duplicate" ? "Software mirror is active" : !DisplayService.mirrorAvailable ? "Install wl-mirror to enable Duplicate" : !DisplayService.hasMultipleOutputs ? "Connect at least two displays to enable Duplicate" : "Select a display mode"
+                        text: DisplayService.displayModeApplying ? "Applying display mode…" : DisplayService.displayModeError !== "" ? DisplayService.displayModeError : !DisplayService.mirrorAvailable ? "Install wl-mirror to enable Duplicate" : !DisplayService.hasMultipleOutputs ? "Connect at least two displays to enable Duplicate" : "Select a display mode"
+                        visible: DisplayService.displayMode !== "duplicate" || DisplayService.displayModeError !== ""
                     }
                 }
             }
@@ -711,7 +687,7 @@ Item {
                                 color: Config.alpha(Config.md3.on_primary_container, 0.82)
                                 font.family: Config.fontName
                                 font.pixelSize: Md3.typeScale.bodyMedium.size
-                                text: qsTr("Reverting automatically in %1 seconds").arg(DisplayService.displayConfirmationSeconds)
+                                text: DisplayService.displayConfirmationSeconds > 0 ? qsTr("Reverting automatically in %1 seconds").arg(DisplayService.displayConfirmationSeconds) : qsTr("Waiting for the compositor. You can retry or keep these changes.")
                             }
                         }
                     }
@@ -749,6 +725,8 @@ Item {
                             Layout.preferredHeight: 36
                             Layout.preferredWidth: keepLabel.implicitWidth + 28
                             color: Config.md3.primary
+                            enabled: DisplayService.canConfirmChanges
+                            opacity: enabled ? 1 : 0.55
                             radius: 18
 
                             Text {
@@ -775,16 +753,6 @@ Item {
                 id: displayDuplicatePanelComponent
 
                 DisplayDuplicatePanel {
-                    onScalingActivated: sourceItem => displayPageRoot.openPopup(sourceItem, "mirrorScaling", [
-                            {
-                                "label": qsTr("Fit"),
-                                "value": "fit"
-                            },
-                            {
-                                "label": qsTr("Fill"),
-                                "value": "cover"
-                            }
-                        ])
                     onSourceActivated: sourceItem => {
                         displayPageRoot.openPopup(sourceItem, "mirrorSource", displayPageRoot.outputSelectionOptions());
                     }
@@ -860,12 +828,7 @@ Item {
 
                         for (var i = 0; i < displayPageRoot.allOutputs.length; i++) {
                             var out = displayPageRoot.allOutputs[i];
-                            var log = out.logical || {
-                                x: 0,
-                                y: 0,
-                                width: 1920,
-                                height: 1080
-                            };
+                            var log = out.logical;
 
                             // Use draft coordinates if available
                             var dx = log.x;
@@ -920,6 +883,9 @@ Item {
                         function onAllOutputsChanged() {
                             layoutArea.updateLayoutGeometry();
                         }
+                        function onDraftPositionsChanged() {
+                            layoutArea.updateLayoutGeometry();
+                        }
 
                         target: displayPageRoot
                     }
@@ -949,12 +915,7 @@ Item {
                             property bool isDragging: false
                             readonly property bool isPrimary: DisplayService.primaryOutputName === modelData.name
                             property bool isSelected: displayPageRoot.selectedOutputName === modelData.name
-                            property var log: modelData.logical || {
-                                x: 0,
-                                y: 0,
-                                width: 1920,
-                                height: 1080
-                            }
+                            readonly property var log: modelData.logical
                             property real startX: 0
                             property real startY: 0
 
@@ -1043,7 +1004,7 @@ Item {
                                 acceptedButtons: Qt.LeftButton | Qt.RightButton
                                 anchors.fill: parent
                                 cursorShape: DisplayService.displayConfirmationPending ? Qt.ArrowCursor : monitorRect.isDragging ? Qt.ClosedHandCursor : Qt.OpenHandCursor
-                                enabled: !DisplayService.displayConfirmationPending
+                                enabled: !DisplayService.displayConfirmationPending && !DisplayService.displayModeApplying
                                 preventStealing: true
 
                                 onCanceled: {
@@ -1053,10 +1014,17 @@ Item {
                                     monitorRect.dragY = 0;
                                 }
                                 onPositionChanged: mouse => {
-                                    if (monitorRect.isDragging) {
-                                        monitorRect.dragX += mouse.x - monitorRect.startX;
-                                        monitorRect.dragY += mouse.y - monitorRect.startY;
-                                    }
+                                    if (!(pressedButtons & Qt.LeftButton) || displayPageRoot.allOutputs.length < 2)
+                                        return;
+                                    const point = mapToItem(layoutArea, mouse.x, mouse.y);
+                                    const deltaX = point.x - monitorRect.startX;
+                                    const deltaY = point.y - monitorRect.startY;
+                                    if (!monitorRect.isDragging && Math.hypot(deltaX, deltaY) < Qt.styleHints.startDragDistance)
+                                        return;
+                                    monitorRect.isDragging = true;
+                                    displayPageRoot.monitorDragActive = true;
+                                    monitorRect.dragX = deltaX;
+                                    monitorRect.dragY = deltaY;
                                 }
                                 onPressed: mouse => {
                                     if (mouse.button === Qt.RightButton) {
@@ -1066,10 +1034,9 @@ Item {
                                         mouse.accepted = true;
                                         return;
                                     }
-                                    displayPageRoot.monitorDragActive = true;
-                                    monitorRect.isDragging = true;
-                                    monitorRect.startX = mouse.x;
-                                    monitorRect.startY = mouse.y;
+                                    const point = mapToItem(layoutArea, mouse.x, mouse.y);
+                                    monitorRect.startX = point.x;
+                                    monitorRect.startY = point.y;
                                     displayPageRoot.selectedOutputName = modelData.name;
                                 }
                                 onReleased: {
@@ -1130,7 +1097,9 @@ Item {
                 // Apply Button
                 Rectangle {
                     color: Config.md3.primary
+                    enabled: !DisplayService.displayConfirmationPending && !DisplayService.displayModeApplying
                     height: 32
+                    opacity: enabled ? 1 : 0.55
                     radius: 8
                     width: 100
 
@@ -1171,7 +1140,7 @@ Item {
                 }
 
                 Layout.fillWidth: true
-                enabled: !DisplayService.displayConfirmationPending
+                enabled: !DisplayService.displayConfirmationPending && !DisplayService.displayModeApplying
                 spacing: 8
                 visible: displayPageRoot.selectedOutputName !== ""
 
@@ -1475,7 +1444,7 @@ Item {
                                 Rectangle {
                                     id: focusRow
 
-                                    readonly property bool checked: displayPageRoot.getKdlOption(displayPageRoot.selectedOutputName, "focus")
+                                    readonly property bool checked: displayPageRoot.getOutputOption(displayPageRoot.selectedOutputName, "focus")
 
                                     function requestToggle() {
                                         displayPageRoot.toggleKdlOption(displayPageRoot.selectedOutputName, "focus", !checked);
@@ -1568,7 +1537,7 @@ Item {
 
                                     readonly property bool isVrrSupported: {
                                         var outData = activeOutputCard.activeOutputData;
-                                        return outData ? !!outData.vrr_supported : false;
+                                        return outData ? outData.vrr_supported !== false : false;
                                     }
 
                                     function activate() {
@@ -1577,15 +1546,15 @@ Item {
                                         displayPageRoot.openPopup(vrrRow, "vrr", [
                                             {
                                                 "label": qsTr("Off"),
-                                                "value": "off"
+                                                "value": "disabled"
                                             },
                                             {
                                                 "label": qsTr("On"),
-                                                "value": "on"
+                                                "value": "always"
                                             },
                                             {
-                                                "label": qsTr("On Demand"),
-                                                "value": "on-demand"
+                                                "label": qsTr("Fullscreen"),
+                                                "value": "fullscreen"
                                             }
                                         ]);
                                     }
@@ -1664,7 +1633,7 @@ Item {
                                                 font.weight: Md3.typeScale.bodySmall.weight
                                                 lineHeight: Md3.typeScale.bodySmall.lineHeight
                                                 lineHeightMode: Text.FixedHeight
-                                                text: vrrRow.isVrrSupported ? qsTr("Adaptive refresh behavior") : qsTr("Not supported by this display")
+                                                text: vrrRow.isVrrSupported ? qsTr("Applied when supported by the display") : qsTr("Not supported by this display")
                                             }
                                         }
                                         Text {

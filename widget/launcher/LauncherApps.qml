@@ -17,6 +17,8 @@ Item {
     readonly property int columns: Responsive.columnsFor(width, 210, 8, width < 300 ? 1 : 2, 0)
     property int currentIndex: -1
     property int currentPage: 0
+    property bool dragPageSwitchBlocked: false
+    property int dragPageTarget: -1
     property bool entranceReady: false
     property bool entranceWaveActive: false
     readonly property var gridItems: {
@@ -115,6 +117,7 @@ Item {
     readonly property real iconSize: Responsive.clamp(cellWidth * 0.38, 72, 96)
     readonly property int indicatorAreaHeight: 38
     readonly property int itemsPerPage: Math.max(1, columns * rows)
+    property bool keyboardSelectionActive: false
     readonly property int pageContentHeight: Math.max(1, height - indicatorAreaHeight)
     readonly property int pageCount: gridItems.length === 0 ? 0 : Math.ceil(gridItems.length / itemsPerPage)
     readonly property int preferredCellHeight: Responsive.clamp(iconSize + 92, 164, 196)
@@ -215,6 +218,7 @@ Item {
         selectIndex(0);
     }
     function selectIndex(targetIndex) {
+        keyboardSelectionActive = true;
         if (gridItems.length === 0) {
             currentIndex = -1;
             currentPage = 0;
@@ -237,9 +241,14 @@ Item {
         if (pageCount <= 0)
             return;
 
+        keyboardSelectionActive = false;
         var clampedPage = Math.max(0, Math.min(pageIndex, pageCount - 1));
         currentIndex = Math.min(clampedPage * itemsPerPage, gridItems.length - 1);
         moveToPage(clampedPage, true);
+    }
+    function selectPointerIndex(targetIndex) {
+        keyboardSelectionActive = false;
+        currentIndex = targetIndex;
     }
     function selectPreviousPage() {
         selectIndex(currentIndex - itemsPerPage);
@@ -280,6 +289,36 @@ Item {
         currentPage = Math.max(0, Math.min(Math.floor(currentIndex / itemsPerPage), pageCount - 1));
         pager.contentX = currentPage * pager.width;
     }
+    function updateDragPageHover(sourceItem, hotX, hotY) {
+        if (!appDragActive || pageCount <= 1 || pager.width <= 0 || !sourceItem)
+            return;
+
+        var pointer = pager.mapFromItem(sourceItem, hotX, hotY);
+        var edgeInset = Math.max(56, Math.min(112, pager.width * 0.14));
+        var direction = pointer.x < edgeInset ? -1 : (pointer.x > pager.width - edgeInset ? 1 : 0);
+        if (direction === 0) {
+            dragPageSwitchTimer.stop();
+            dragPageTarget = -1;
+            dragPageSwitchBlocked = false;
+            return;
+        }
+
+        if (dragPageSwitchBlocked)
+            return;
+
+        var targetPage = currentPage + direction;
+        if (targetPage < 0 || targetPage >= pageCount) {
+            dragPageSwitchTimer.stop();
+            dragPageTarget = -1;
+            return;
+        }
+
+        if (dragPageTarget === targetPage)
+            return;
+
+        dragPageTarget = targetPage;
+        dragPageSwitchTimer.restart();
+    }
     function updateTouchpadGesture(delta) {
         if (pageCount <= 1 || delta === 0)
             return;
@@ -297,6 +336,14 @@ Item {
     clip: true
 
     Component.onCompleted: syncSelection()
+    onAppDragActiveChanged: {
+        if (appDragActive)
+            return;
+
+        dragPageSwitchTimer.stop();
+        dragPageTarget = -1;
+        dragPageSwitchBlocked = false;
+    }
     onEntranceReadyChanged: {
         entranceWaveTimer.stop();
         entranceWaveActive = entranceReady;
@@ -360,7 +407,7 @@ Item {
                         property bool draggedDuringPress: false
                         readonly property bool entranceReady: appsGrid.entranceReady
                         readonly property bool isGroup: modelData.kind === "group"
-                        readonly property bool isSelected: modelData.globalIndex === appsGrid.currentIndex
+                        readonly property bool isSelected: appsGrid.keyboardSelectionActive && modelData.globalIndex === appsGrid.currentIndex
                         required property var modelData
                         readonly property string shellIconKind: {
                             if (isGroup || !modelData || !modelData.entry)
@@ -484,6 +531,9 @@ Item {
                             width: Math.max(1, delegateRoot.width - 20)
                             x: 10
                             y: 10
+
+                            onXChanged: appsGrid.updateDragPageHover(dragProxy, delegateRoot.dragHotX, delegateRoot.dragHotY)
+                            onYChanged: appsGrid.updateDragPageHover(dragProxy, delegateRoot.dragHotX, delegateRoot.dragHotY)
                         }
                         Rectangle {
                             id: appCell
@@ -641,9 +691,13 @@ Item {
                                     delegateRoot.activateItem();
                                 }
                             }
-                            onEntered: appsGrid.currentIndex = delegateRoot.modelData.globalIndex
+                            onEntered: appsGrid.selectPointerIndex(delegateRoot.modelData.globalIndex)
+                            onPositionChanged: {
+                                if (gridMouse.containsMouse && !gridMouse.drag.active)
+                                    appsGrid.selectPointerIndex(delegateRoot.modelData.globalIndex);
+                            }
                             onPressed: mouse => {
-                                appsGrid.currentIndex = delegateRoot.modelData.globalIndex;
+                                appsGrid.selectPointerIndex(delegateRoot.modelData.globalIndex);
                                 if (mouse.button === Qt.LeftButton) {
                                     delegateRoot.draggedDuringPress = false;
                                     delegateRoot.dragHotX = mouse.x;
@@ -729,6 +783,26 @@ Item {
         repeat: false
 
         onTriggered: appsGrid.finishTouchpadGesture(false)
+    }
+    Timer {
+        id: dragPageSwitchTimer
+
+        interval: 260
+        repeat: false
+
+        onTriggered: {
+            if (!appsGrid.appDragActive || appsGrid.dragPageTarget < 0)
+                return;
+
+            var targetPage = appsGrid.dragPageTarget;
+            appsGrid.dragPageTarget = -1;
+            if (targetPage === appsGrid.currentPage || targetPage >= appsGrid.pageCount)
+                return;
+
+            appsGrid.dragPageSwitchBlocked = true;
+            appsGrid.syncPageSelection(targetPage);
+            appsGrid.moveToPage(targetPage, true);
+        }
     }
     Timer {
         id: entranceWaveTimer

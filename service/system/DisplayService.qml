@@ -8,39 +8,49 @@ import ".."
 QtObject {
     id: root
 
-    property Process actionExecutor: Process {
-        onExited: (exitCode, exitStatus) => {
-            if (exitCode !== 0)
-                console.warn("[DisplayService] Failed to reload Niri output configuration:", exitCode);
-            if (root.outputReloadPending) {
-                root.outputReloadPending = false;
-                Qt.callLater(root.reloadOutputConfig);
-                return;
-            }
-            root.refreshOptions();
-            root.delayedRefresh.restart();
-        }
-    }
+    readonly property var activeOutputs: outputs.filter(output => output.logical && output.logical.width > 0 && output.logical.height > 0)
 
     // Dark mode
     property string applyingDarkmodeMode: ""
+    readonly property bool canConfirmChanges: displayConfirmationPending && !confirmationRequest.active && !displayModeApplying && (displayConfirmationKind !== "duplicate" || mirrorActive)
     readonly property bool canExtend: outputs.length > 1
+    property Connections compositorOutputConnections: Connections {
+        function onOutputsChanged() {
+            root.outputHotplugRefresh.restart();
+        }
+
+        target: CompositorService
+    }
     property Timer configApplyDebounce: Timer {
         interval: 70
         repeat: false
 
         onTriggered: root.startPendingConfigUpdate()
     }
-    readonly property string configPath: Config.niriOutputConfig
-    property Process configUpdater: Process {
-        onExited: (exitCode, exitStatus) => {
-            if (exitCode !== 0)
-                console.warn("[DisplayService] Failed to update output configuration:", exitCode);
+    readonly property string configPath: Config.umbrielOutputConfig
+    property CoreRequest configUpdater: CoreRequest {
+        cancellable: false
+        timeoutMs: 30000
 
-            if (root.pendingConfigCommands.length > 0)
-                root.startPendingConfigUpdate();
-            else
-                delayedRefresh.restart();
+        onFailed: message => root.displayUpdateFailed(message)
+        onSucceeded: response => root.displayUpdateSucceeded(response)
+    }
+    property CoreRequest confirmationRequest: CoreRequest {
+        cancellable: false
+        timeoutMs: 30000
+
+        onFailed: message => {
+            root.displayModeError = message;
+            root.clearDisplayConfirmation();
+            root.delayedRefresh.restart();
+        }
+        onSucceeded: {
+            const restoreMirror = root.displayConfirmationReverting && root.displayConfirmationPreviousMode === "duplicate";
+            root.clearDisplayConfirmation();
+            if (restoreMirror && root.hasMultipleOutputs)
+                root.waitForMirrorOutputs();
+            root.delayedRefresh.restart();
+            DisplayHotplugService.refreshOutputs();
         }
     }
     readonly property string coreRunner: Config.sownteeshellDir + "/backend/rust/core-daemon/run-core-daemon"
@@ -79,11 +89,11 @@ QtObject {
 
         onTriggered: root.refresh()
     }
+    property int displayChangeRevision: 0
     property string displayConfirmationKind: ""
+    property string displayConfirmationOutputs: ""
     property bool displayConfirmationPending: false
     property string displayConfirmationPreviousMode: ""
-    property var displayConfirmationPreviousPositions: ({})
-    property string displayConfirmationPreviousTarget: ""
     property bool displayConfirmationReverting: false
     property int displayConfirmationSeconds: 0
     property Timer displayConfirmationTimer: Timer {
@@ -97,49 +107,21 @@ QtObject {
                 root.revertDisplayChanges();
         }
     }
+    property string displayConfirmationToken: ""
     readonly property string displayMode: mirrorRequested ? "duplicate" : detectDisplayMode()
     property bool displayModeApplying: false
     property string displayModeError: ""
-    property Process displayModeExecutor: Process {
-        stdout: StdioCollector {
-            id: displayModeOutput
-        }
+    property CoreRequest displayModeExecutor: CoreRequest {
+        cancellable: false
+        timeoutMs: 30000
 
-        onExited: (exitCode, exitStatus) => {
-            root.displayModeApplying = false;
-            var message = "";
-            try {
-                var result = JSON.parse(displayModeOutput.text.trim() || "{}");
-                message = String(result.error || "");
-            } catch (error) {
-                message = "Invalid response from the display mode helper";
-            }
-            if (exitCode !== 0) {
-                root.modeConfirmationArmed = false;
-                root.displayConfirmationKind = "";
-                root.displayModeError = message || "Could not change the display mode";
-                console.warn("[DisplayService] Display mode update failed:", root.displayModeError);
-            } else if (root.modeConfirmationArmed && !root.displayConfirmationReverting) {
-                root.modeConfirmationArmed = false;
-                root.beginDisplayConfirmation();
-            }
-            root.delayedRefresh.restart();
-        }
-    }
-    property Timer externalOnlySafety: Timer {
-        interval: 450
-        repeat: false
-
-        onTriggered: {
-            if (Quickshell.screens.length === 0 && !root.displayModeApplying)
-                root.applyDisplayMode("internal", "");
-        }
+        onFailed: message => root.displayUpdateFailed(message)
+        onSucceeded: response => root.displayUpdateSucceeded(response)
     }
     readonly property bool hasExternalOutput: externalOutputNames().length > 0
     readonly property bool hasInternalOutput: internalOutputNames().length > 0
     readonly property bool hasMultipleOutputs: outputs.length > 1
     property string internalHardwareId: ""
-    property var kdlOptions: ({})
     property bool mirrorActive: false
     property Process mirrorAvailabilityQuery: Process {
         command: ["sh", "-c", "command -v wl-mirror >/dev/null 2>&1"]
@@ -155,11 +137,19 @@ QtObject {
         stderr: StdioCollector {
             id: mirrorErrorOutput
         }
+        stdout: SplitParser {
+            onRead: target => {
+                if (!root.mirrorRequested || root.mirrorRestartPending || !root.mirrorTargetNames.includes(target))
+                    return;
+                root.mirrorTargetNames = root.mirrorTargetNames.filter(name => name !== target);
+                root.displayModeError = qsTr("Mirroring stopped on %1").arg(target);
+                root.refreshOutputs();
+            }
+        }
 
         onExited: (exitCode, exitStatus) => {
             var requestedMode = root.mirrorPendingMode;
             var requestedOutput = root.mirrorPendingOutput;
-            var wasActive = root.mirrorActive;
             var restartRequested = root.mirrorRestartPending;
             root.mirrorActive = false;
             root.mirrorPendingMode = "";
@@ -172,37 +162,41 @@ QtObject {
             }
 
             if (requestedMode !== "") {
-                root.applyNiriDisplayMode(requestedMode, requestedOutput);
+                root.applyCompositorDisplayMode(requestedMode, requestedOutput);
                 return;
             }
 
             root.displayModeApplying = false;
-            if (exitCode !== 0 && root.mirrorRequested) {
+            if (root.mirrorRequested) {
                 root.mirrorRequested = false;
-                root.displayModeError = mirrorErrorOutput.text.trim() || "Could not start display mirroring";
-                console.warn("[DisplayService] Display mirror failed:", root.displayModeError);
-            } else if (wasActive) {
-                root.displayModeError = "";
+                if (root.displayConfirmationKind === "duplicate")
+                    root.revertDisplayChanges();
+                if (exitCode !== 0) {
+                    const details = mirrorErrorOutput.text.trim();
+                    root.displayModeError = details.split("\n")[0] || "Could not start display mirroring";
+                    console.warn("[DisplayService] Display mirror failed:", exitCode, details);
+                }
             }
             root.delayedRefresh.restart();
         }
         onStarted: {
             root.mirrorActive = true;
             root.displayModeApplying = false;
-            if (root.modeConfirmationArmed && !root.displayConfirmationReverting) {
-                root.modeConfirmationArmed = false;
+            if (root.displayConfirmationKind === "duplicate" && !root.displayConfirmationPending)
                 root.beginDisplayConfirmation();
-            }
         }
+    }
+    property Timer mirrorReadyTimeout: Timer {
+        interval: 5000
+
+        onTriggered: root.mirrorPreparationFailed(qsTr("Displays were not ready for Duplicate"))
     }
     property bool mirrorRequested: false
     property bool mirrorRestartPending: false
     readonly property string mirrorRunner: Config.sownteeshellDir + "/scripts/system/display-mirror.sh"
     property string mirrorScaling: "fit"
-    property bool mirrorSelectionInitialized: false
     property string mirrorSourceName: ""
     property var mirrorTargetNames: []
-    property bool modeConfirmationArmed: false
     property int nightlightAppliedTemperature: 4000
     property Timer nightlightApplyDelay: Timer {
         // Keep the visual thumb frame-perfect while capping compositor updates
@@ -274,17 +268,13 @@ QtObject {
         cancellable: false
         timeoutMs: 10000
 
-        onFailed: message => console.warn("[DisplayService] Failed to read KDL options:", message)
-        onSucceeded: response => root.kdlOptions = response || ({})
+        onFailed: message => console.warn("[DisplayService] Failed to read output options:", message)
+        onSucceeded: response => root.outputOptions = response || ({})
     }
     property var outputHardwareIds: ({})
     property Connections outputHotplugConnections: Connections {
         function onScreensChanged() {
             root.outputHotplugRefresh.restart();
-            if (root.displayMode === "external" && Quickshell.screens.length === 0)
-                root.externalOnlySafety.restart();
-            else if (Quickshell.screens.length > 0)
-                root.externalOnlySafety.stop();
         }
 
         target: Quickshell
@@ -293,67 +283,90 @@ QtObject {
         interval: 250
         repeat: false
 
-        onTriggered: root.refreshOutputs()
+        onTriggered: {
+            root.refreshOutputs();
+            root.refreshOptions();
+        }
     }
     property bool outputInventoryReady: false
-    property bool outputReloadPending: false
+    property var outputOptions: ({})
     property var outputs: []
-    property Process outputsQuery: Process {
-        command: ["niri", "msg", "-j", "outputs"]
+    property CoreRequest outputsQuery: CoreRequest {
+        property string lastQueryError: ""
 
-        stdout: StdioCollector {
-            onStreamFinished: {
-                var cleaned = text.trim();
-                if (cleaned === "")
-                    return;
-                try {
-                    var data = JSON.parse(cleaned);
-                    var nextOutputs = [];
-                    for (var key in data) {
-                        if (!data.hasOwnProperty(key))
-                            continue;
-                        var output = data[key];
-                        nextOutputs.push(output);
-                    }
-                    var identities = root.buildOutputIdentities(nextOutputs);
-                    var previousIdentities = root.outputHardwareIds;
-                    var internalId = "";
-                    for (var outputIndex = 0; outputIndex < nextOutputs.length; ++outputIndex) {
-                        var outputName = String(nextOutputs[outputIndex].name || "");
-                        nextOutputs[outputIndex].hardwareId = identities[outputName] || outputName;
-                        if (root.isInternalOutput(outputName))
-                            internalId = nextOutputs[outputIndex].hardwareId;
-                    }
-                    var previousSource = root.mirrorSourceName;
-                    var previousTargets = root.mirrorTargetNames.slice();
-                    root.outputHardwareIds = identities;
-                    root.internalHardwareId = internalId;
-                    root.outputs = nextOutputs;
-                    if (root.outputInventoryReady)
-                        root.ensureNewOutputConfigs(nextOutputs, previousIdentities);
-                    root.outputInventoryReady = true;
-                    root.ensureMirrorSelection();
-                    if (root.mirrorRequested && root.mirrorTargetNames.length === 0)
-                        root.stopMirror();
-                    else if (root.mirrorRequested && (previousSource !== root.mirrorSourceName || previousTargets.join("\n") !== root.mirrorTargetNames.join("\n")))
-                        root.restartMirror();
-                } catch (error) {
-                    console.warn("[DisplayService] Failed to parse outputs:", error);
-                }
-            }
-        }
-
-        onExited: (exitCode, exitStatus) => {
-            if (exitCode !== 0)
-                console.warn("[DisplayService] Failed to query outputs:", exitCode);
+        function finishRefresh() {
             if (root.outputsRefreshPending) {
                 root.outputsRefreshPending = false;
                 Qt.callLater(root.refreshOutputs);
             }
         }
+
+        cancellable: false
+        timeoutMs: 10000
+
+        onFailed: message => {
+            lastQueryError = message;
+            root.displayModeError = message;
+            finishRefresh();
+        }
+        onSucceeded: response => {
+            if (lastQueryError && root.displayModeError === lastQueryError)
+                root.displayModeError = "";
+            lastQueryError = "";
+            var nextOutputs = response || [];
+            var identities = root.buildOutputIdentities(nextOutputs);
+            const topologyChanged = root.outputInventoryReady && JSON.stringify(identities) !== JSON.stringify(root.outputHardwareIds);
+            var internalId = "";
+            for (var outputIndex = 0; outputIndex < nextOutputs.length; ++outputIndex) {
+                var outputName = String(nextOutputs[outputIndex].name || "");
+                nextOutputs[outputIndex].hardwareId = identities[outputName] || outputName;
+                if (root.isInternalOutput(outputName))
+                    internalId = nextOutputs[outputIndex].hardwareId;
+            }
+            var previousSource = root.mirrorSourceName;
+            root.outputHardwareIds = identities;
+            root.internalHardwareId = internalId;
+            if (JSON.stringify(root.outputs) !== JSON.stringify(nextOutputs))
+                root.outputs = nextOutputs;
+            root.outputInventoryReady = true;
+            if (topologyChanged)
+                DisplayHotplugService.scheduleRefresh();
+            root.ensureMirrorSelection();
+            if (root.displayConfirmationPending && root.displayConfirmationOutputs !== root.allOutputNames().sort().join("\n"))
+                root.revertDisplayChanges();
+            if (root.mirrorRequested && (previousSource !== root.mirrorSourceName || root.mirrorTargetNames.length === 0))
+                root.stopMirror();
+            if (root.mirrorReadyTimeout.running && !root.outputsRefreshPending)
+                root.tryStartMirror();
+            finishRefresh();
+        }
     }
     property bool outputsRefreshPending: false
-    property var pendingConfigCommands: []
+    property var pendingConfigUpdates: []
+    property CoreRequest pendingConfirmationQuery: CoreRequest {
+        cancellable: false
+        timeoutMs: 30000
+
+        onFailed: message => console.warn("[DisplayService] Could not restore confirmation:", message)
+        onSucceeded: response => {
+            if (root.pendingConfirmationRevision !== root.displayChangeRevision || root.configUpdater.active || root.displayModeExecutor.active || root.confirmationRequest.active)
+                return;
+            var token = String(response && response.token || "");
+            if (token !== "" && root.displayConfirmationToken === "") {
+                root.displayConfirmationToken = token;
+                root.displayConfirmationOutputs = (response.outputs || []).slice().sort().join("\n");
+                root.displayConfirmationSeconds = Math.max(0, Number(response.secondsRemaining) || 0);
+                root.displayConfirmationPending = true;
+                if (root.displayConfirmationSeconds > 0)
+                    root.displayConfirmationTimer.restart();
+                else
+                    root.revertDisplayChanges();
+            } else if (token === "" && root.displayConfirmationToken !== "") {
+                root.clearDisplayConfirmation();
+            }
+        }
+    }
+    property int pendingConfirmationRevision: -1
     property string pendingDarkmodeMode: ""
     readonly property string primaryOutputName: resolvePrimaryOutputName()
     readonly property string secondaryOutputName: resolveSecondaryOutputName()
@@ -423,34 +436,63 @@ QtObject {
         }
         return result;
     }
+    function applyCompositorDisplayMode(mode, preferredExternal) {
+        if (mode === "extend" && !canExtend) {
+            displayUpdateFailed("Connect at least two displays to enable Extend");
+            return;
+        }
+        if ((mode === "primary" || mode === "secondary") && outputs.length === 0) {
+            displayUpdateFailed("No display is connected");
+            return;
+        }
+        if (mode === "external" && !hasExternalOutput) {
+            displayUpdateFailed("Connect an external display first");
+            return;
+        }
+        if (mode === "internal" && !hasInternalOutput) {
+            displayUpdateFailed("No internal display is available");
+            return;
+        }
+        displayModeError = "";
+        displayModeApplying = true;
+        displayChangeRevision++;
+        displayModeExecutor.start("display.umbriel.mode", {
+            "configPath": configPath,
+            "mode": mode,
+            "preferredExternal": String(preferredExternal || "")
+        });
+    }
     function applyDisplayMode(mode, preferredExternal) {
-        if (displayModeApplying || displayConfirmationPending)
+        if (displayModeApplying || displayConfirmationPending || pendingConfigUpdates.length > 0 || confirmationRequest.active)
             return;
         var previousMode = displayMode;
         if (previousMode === mode)
             return;
-        if (!displayConfirmationReverting) {
-            displayConfirmationPreviousMode = previousMode;
-            displayConfirmationPreviousTarget = previousMode === "external" ? (externalOutputNames()[0] || "") : primaryOutputName;
-            displayConfirmationKind = "mode";
-            displayConfirmationSeconds = 15;
-            displayConfirmationPending = false;
-            modeConfirmationArmed = true;
-        }
+        displayConfirmationPreviousMode = previousMode;
+        displayConfirmationKind = mode === "duplicate" ? "duplicate" : "mode";
+        displayConfirmationOutputs = allOutputNames().sort().join("\n");
         if (mode === "duplicate") {
-            mirrorRequested = true;
-            startMirror();
+            if (!mirrorAvailable || !hasMultipleOutputs) {
+                displayUpdateFailed(!mirrorAvailable ? "Install wl-mirror to enable Duplicate" : "Connect at least two displays to enable Duplicate");
+                return;
+            }
+            ensureMirrorSelection();
+            if (activeOutputs.length !== outputs.length)
+                applyCompositorDisplayMode("extend", "");
+            else
+                waitForMirrorOutputs();
             return;
         }
         if (mirrorProcess.running || mirrorActive) {
             mirrorRequested = false;
+            mirrorRestartPending = false;
             mirrorPendingMode = mode;
             mirrorPendingOutput = String(preferredExternal || "");
             displayModeApplying = true;
             mirrorProcess.running = false;
             return;
         }
-        applyNiriDisplayMode(mode, preferredExternal);
+        applyCompositorDisplayMode(mode, preferredExternal);
     }
     function applyNightlightTemperature() {
         if (!nightlightEnabled || !nightlightAvailable || nightlightSetter.running)
@@ -466,80 +508,43 @@ QtObject {
         }
         nightlightSetter.running = true;
     }
-    function applyNiriDisplayMode(mode, preferredExternal) {
-        if (mode === "extend" && !canExtend) {
-            displayModeError = "Connect at least two displays to enable Extend";
-            return;
-        }
-        if ((mode === "primary" || mode === "secondary") && outputs.length === 0) {
-            displayModeError = "No display is connected";
-            return;
-        }
-        if (mode === "external" && !hasExternalOutput) {
-            displayModeError = "Connect an external display first";
-            return;
-        }
-        if (mode === "internal" && !hasInternalOutput) {
-            displayModeError = "No internal display is available";
-            return;
-        }
-        displayModeError = "";
-        displayModeApplying = true;
-        displayModeExecutor.command = [coreRunner, "display-niri-mode", mode, String(preferredExternal || "")];
-        displayModeExecutor.running = true;
-    }
     function applyPositions(positions) {
-        if (displayConfirmationPending)
-            return;
-        if (!displayConfirmationReverting) {
-            var previousPositions = {};
-            for (var outputIndex = 0; outputIndex < outputs.length; ++outputIndex) {
-                var output = outputs[outputIndex];
-                if (output && output.name && output.logical)
-                    previousPositions[output.name] = {
-                        "x": Number(output.logical.x) || 0,
-                        "y": Number(output.logical.y) || 0
-                    };
-            }
-            displayConfirmationPreviousPositions = previousPositions;
-            displayConfirmationKind = "layout";
-        }
-        var commands = [];
+        var updates = [];
         for (var output in positions) {
-            if (!positions.hasOwnProperty(output))
-                continue;
-            var position = positions[output];
-            var names = outputsToUpdate(output);
-            for (var i = 0; i < names.length; ++i) {
-                commands.push(ensureOutputCommand(names[i], output));
-                commands.push("sed -i '/output \"" + names[i] + "\" {/,/}/{s/position x=[0-9-]* y=[0-9-]*/position x=" + position.x + " y=" + position.y + "/}' " + configPath);
-            }
+            if (positions.hasOwnProperty(output))
+                updates.push({
+                    "output": output,
+                    "position": [Math.round(positions[output].x), Math.round(positions[output].y)]
+                });
         }
-        if (commands.length > 0)
-            executeConfigCommand(commands.join("; "));
-        if (!displayConfirmationReverting && commands.length > 0)
-            beginDisplayConfirmation();
+        return queueOutputUpdates(updates);
     }
-    function beginDisplayConfirmation() {
-        displayConfirmationSeconds = 15;
+    function beginDisplayConfirmation(seconds = 15) {
+        if (displayConfirmationOutputs !== allOutputNames().sort().join("\n")) {
+            revertDisplayChanges();
+            return false;
+        }
+        displayConfirmationSeconds = Math.max(1, Math.ceil(seconds));
         displayConfirmationPending = true;
         displayConfirmationTimer.restart();
+        return true;
     }
     function buildOutputIdentities(outputList) {
-        var candidates = [];
-        var counts = {};
-        var result = {};
-        for (var i = 0; i < outputList.length; ++i) {
-            var candidate = hardwareIdentity(outputList[i]);
-            candidates.push(candidate);
-            counts[candidate] = (counts[candidate] || 0) + 1;
-        }
-        for (var j = 0; j < outputList.length; ++j) {
-            var connector = String(outputList[j] && outputList[j].name || "");
-            var identity = candidates[j];
-            result[connector] = identity !== "" && counts[identity] === 1 ? identity : connector;
-        }
-        return result;
+        var identities = {};
+        for (var index = 0; index < outputList.length; ++index)
+            identities[outputList[index].name] = outputList[index].config_name || outputList[index].name;
+        return identities;
+    }
+    function clearDisplayConfirmation() {
+        displayChangeRevision++;
+        displayConfirmationTimer.stop();
+        displayConfirmationPending = false;
+        displayConfirmationToken = "";
+        displayConfirmationOutputs = "";
+        displayConfirmationKind = "";
+        displayConfirmationPreviousMode = "";
+        displayConfirmationReverting = false;
+        displayConfirmationSeconds = 0;
     }
     function commitNightlightTemperature(temperature) {
         setNightlightTemperature(temperature);
@@ -573,13 +578,16 @@ QtObject {
         sunshineProfileProcess.running = true;
     }
     function confirmDisplayChanges() {
-        displayConfirmationTimer.stop();
-        displayConfirmationPending = false;
-        displayConfirmationKind = "";
-        displayConfirmationPreviousMode = "";
-        displayConfirmationPreviousTarget = "";
-        displayConfirmationPreviousPositions = ({});
-        displayConfirmationSeconds = 0;
+        if (!canConfirmChanges)
+            return;
+        if (displayConfirmationToken !== "") {
+            displayConfirmationTimer.stop();
+            confirmationRequest.start("display.umbriel.confirm", {
+                "token": displayConfirmationToken
+            });
+        } else {
+            clearDisplayConfirmation();
+        }
     }
     function defaultMirrorSource() {
         if (outputs.length === 0)
@@ -621,6 +629,30 @@ QtObject {
             return "external";
         return "";
     }
+    function displayUpdateFailed(message) {
+        const restoreMirror = displayConfirmationPreviousMode === "duplicate" && hasMultipleOutputs;
+        displayModeApplying = false;
+        pendingConfigUpdates = [];
+        clearDisplayConfirmation();
+        displayModeError = message;
+        if (restoreMirror)
+            waitForMirrorOutputs();
+        delayedRefresh.restart();
+    }
+    function displayUpdateSucceeded(response) {
+        displayModeApplying = false;
+        displayConfirmationToken = String(response && response.confirmationToken || "");
+        if (displayConfirmationToken !== "" && !beginDisplayConfirmation(response.secondsRemaining))
+            return;
+        if (displayConfirmationKind === "duplicate")
+            waitForMirrorOutputs();
+        else if (!displayConfirmationPending)
+            clearDisplayConfirmation();
+        if (pendingConfigUpdates.length > 0 && !displayConfirmationPending)
+            configApplyDebounce.restart();
+        refreshOptions();
+        delayedRefresh.restart();
+    }
     function ensureMirrorSelection() {
         var names = allOutputNames();
         if (names.length === 0) {
@@ -637,49 +669,13 @@ QtObject {
             if (target !== "" && target !== mirrorSourceName && names.indexOf(target) >= 0 && filteredTargets.indexOf(target) < 0)
                 filteredTargets.push(target);
         }
-        if (!mirrorSelectionInitialized && filteredTargets.length === 0 && names.length > 1) {
+        if (!mirrorRequested && filteredTargets.length === 0 && names.length > 1) {
             for (var j = 0; j < names.length; ++j) {
                 if (names[j] !== mirrorSourceName)
                     filteredTargets.push(names[j]);
             }
         }
         mirrorTargetNames = filteredTargets;
-        if (names.length > 1)
-            mirrorSelectionInitialized = true;
-    }
-    function ensureNewOutputConfigs(outputList, previousIdentities) {
-        if (!configPath || outputList.length === 0)
-            return;
-
-        var known = [];
-        for (var previousName in previousIdentities) {
-            if (previousIdentities.hasOwnProperty(previousName))
-                known.push(String(previousIdentities[previousName] || previousName));
-        }
-        var commands = [];
-        for (var i = 0; i < outputList.length; ++i) {
-            var output = outputList[i];
-            var name = String(output && output.name || "");
-            var identity = String(output && output.hardwareId || name);
-            if (name !== "" && identity !== "" && known.indexOf(identity) < 0)
-                commands.push("[ -f \"" + configPath + "\" ] && " + ensureOutputCommand(identity, name));
-        }
-        if (commands.length > 0)
-            executeConfigCommand(commands.join("; "));
-    }
-    function ensureOutputCommand(output, sourceOutput) {
-        var defaults = outputDefaults(sourceOutput || output);
-        return "if ! grep -q 'output \"" + output + "\" {' " + configPath + "; then echo -e '\\noutput \"" + output + "\" {\\n    mode \"" + defaults.mode + "\"\\n    scale " + defaults.scale + "\\n    transform \"" + defaults.transform + "\"\\n    position x=" + defaults.x + " y=" + defaults.y + "\\n    // variable-refresh-rate on-demand=true\\n    // focus-at-startup\\n}' >> " + configPath + "; fi";
-    }
-    function executeConfigCommand(command) {
-        if (!command)
-            return;
-
-        var queued = pendingConfigCommands.slice();
-        queued.push(command);
-        pendingConfigCommands = queued;
-        if (!configUpdater.running)
-            configApplyDebounce.restart();
     }
     function externalOutputNames() {
         var result = [];
@@ -696,17 +692,6 @@ QtObject {
         sunshineStatusRefreshPending = false;
         Qt.callLater(root.refreshSunshineStatus);
     }
-    function hardwareIdentity(output) {
-        if (!output)
-            return "";
-        var make = String(output.make || "").trim().replace(/\s+/g, " ");
-        var model = String(output.model || "").trim().replace(/\s+/g, " ");
-        if (make === "" || model === "")
-            return String(output.name || "");
-        var serial = String(output.serial || "Unknown").trim().replace(/\s+/g, " ") || "Unknown";
-        var identity = (make + " " + model + " " + serial).trim().replace(/\s+/g, " ");
-        return identity || String(output.name || "");
-    }
     function internalOutputNames() {
         var result = [];
         for (var i = 0; i < outputs.length; ++i) {
@@ -720,55 +705,41 @@ QtObject {
         var connector = String(name || "");
         return connector.startsWith("eDP-") || connector.startsWith("LVDS-") || connector.startsWith("DSI-");
     }
+    function mirrorPreparationFailed(message) {
+        mirrorReadyTimeout.stop();
+        displayModeApplying = false;
+        displayModeError = message;
+        if (displayConfirmationKind === "duplicate")
+            revertDisplayChanges();
+        else
+            stopMirror();
+    }
     function nightlightConfigText(temperature) {
         return String(temperature) + "\n";
     }
     function optionEnabled(output, option) {
-        var values = kdlOptions[configIdentity(output)];
+        var values = outputOptions[configIdentity(output)];
         return values && values[option] !== undefined ? values[option] : false;
-    }
-    function outputDefaults(sourceOutput) {
-        var result = {
-            mode: "1920x1080@60.000",
-            scale: 1.0,
-            transform: "normal",
-            x: 0,
-            y: 0
-        };
-        for (var i = 0; i < outputs.length; ++i) {
-            var candidate = outputs[i];
-            if (!candidate || candidate.name !== sourceOutput)
-                continue;
-            var mode = null;
-            var modes = candidate.modes || [];
-            for (var modeIndex = 0; modeIndex < modes.length; ++modeIndex) {
-                var nextMode = modes[modeIndex];
-                var nextArea = Number(nextMode.width) * Number(nextMode.height);
-                var currentArea = mode ? Number(mode.width) * Number(mode.height) : -1;
-                if (!mode || nextArea > currentArea || (nextArea === currentArea && Number(nextMode.refresh_rate) > Number(mode.refresh_rate)))
-                    mode = nextMode;
-            }
-            if (mode) {
-                result.mode = mode.width + "x" + mode.height + "@" + (Number(mode.refresh_rate) / 1000).toFixed(3);
-            }
-            if (candidate.logical) {
-                result.scale = Number(candidate.logical.scale) || 1.0;
-                result.transform = String(candidate.logical.transform || "normal").toLowerCase();
-                result.x = Number(candidate.logical.x) || 0;
-                result.y = Number(candidate.logical.y) || 0;
-            }
-            break;
-        }
-        return result;
     }
     function outputsToUpdate(output) {
         var identity = configIdentity(output);
         return identity === "" ? [] : [identity];
     }
+    function queueOutputUpdates(updates) {
+        if (!updates.length || displayConfirmationPending || displayModeApplying || confirmationRequest.active || configUpdater.active)
+            return false;
+        pendingConfigUpdates = pendingConfigUpdates.concat(updates);
+        configApplyDebounce.restart();
+        return true;
+    }
     function refresh() {
         refreshOutputs();
         refreshSunshineStatus();
         refreshOptions();
+        if (!pendingConfirmationQuery.active && !configUpdater.active && !displayModeExecutor.active) {
+            pendingConfirmationRevision = displayChangeRevision;
+            pendingConfirmationQuery.start("display.umbriel.pending", {});
+        }
         mirrorAvailabilityQuery.running = false;
         mirrorAvailabilityQuery.running = true;
         darkmodeQuery.running = false;
@@ -777,17 +748,17 @@ QtObject {
         nightlightQuery.running = true;
     }
     function refreshOptions() {
-        optionsQuery.start("display.niri.options", {
+        optionsQuery.start("display.umbriel.options", {
             "configPath": configPath
         });
     }
     function refreshOutputs() {
-        if (outputsQuery.running) {
+        if (outputsQuery.active) {
             outputsRefreshPending = true;
             return;
         }
         outputsRefreshPending = false;
-        outputsQuery.running = true;
+        outputsQuery.start("display.umbriel.outputs", {});
     }
     function refreshSunshineStatus() {
         if (sunshineProfileProcess.running || sunshineStatusQuery.active) {
@@ -798,14 +769,6 @@ QtObject {
         sunshineStatusQuery.start("display.sunshine.status", {
             "configPath": sunshineConfigPath
         });
-    }
-    function reloadOutputConfig() {
-        if (actionExecutor.running) {
-            outputReloadPending = true;
-            return;
-        }
-        actionExecutor.command = ["niri", "msg", "action", "load-config-file"];
-        actionExecutor.running = true;
     }
     function resolvePrimaryOutputName() {
         var configured = String(Config.displayMainOutput || "");
@@ -828,7 +791,7 @@ QtObject {
         return "";
     }
     function restartMirror() {
-        if (!mirrorRequested)
+        if (!mirrorRequested || mirrorRestartPending)
             return;
         if (mirrorProcess.running) {
             mirrorRestartPending = true;
@@ -839,26 +802,19 @@ QtObject {
         startMirror();
     }
     function revertDisplayChanges() {
-        if (!displayConfirmationPending && displayConfirmationKind === "")
+        if (confirmationRequest.active)
             return;
-
-        var kind = displayConfirmationKind;
-        var previousMode = displayConfirmationPreviousMode;
-        var previousPositions = displayConfirmationPreviousPositions;
-        displayConfirmationReverting = true;
-        confirmDisplayChanges();
-        if (kind === "layout") {
-            applyPositions(previousPositions);
-        } else if (kind === "mode" && previousMode !== "") {
-            if (previousMode === "duplicate") {
-                mirrorRequested = true;
-                startMirror();
-            } else {
-                mirrorRequested = false;
-                applyNiriDisplayMode(previousMode, displayConfirmationPreviousTarget);
-            }
+        if (displayConfirmationKind === "duplicate")
+            stopMirror();
+        if (displayConfirmationToken !== "") {
+            displayConfirmationTimer.stop();
+            displayConfirmationReverting = true;
+            confirmationRequest.start("display.umbriel.revert", {
+                "token": displayConfirmationToken
+            });
+            return;
         }
-        displayConfirmationReverting = false;
+        clearDisplayConfirmation();
         delayedRefresh.restart();
     }
     function setDarkmodeEnabled(enabled) {
@@ -879,14 +835,13 @@ QtObject {
     }
     function setMirrorSource(source) {
         var next = String(source || "");
-        if (allOutputNames().indexOf(next) < 0)
+        if (next === mirrorSourceName || allOutputNames().indexOf(next) < 0)
             return;
+        var nextTargets = mirrorTargetNames.slice();
+        var index = nextTargets.indexOf(next);
+        if (index >= 0)
+            nextTargets[index] = mirrorSourceName;
         mirrorSourceName = next;
-        var nextTargets = [];
-        for (var i = 0; i < mirrorTargetNames.length; ++i) {
-            if (mirrorTargetNames[i] !== next)
-                nextTargets.push(mirrorTargetNames[i]);
-        }
         mirrorTargetNames = nextTargets;
         if (mirrorRequested)
             restartMirror();
@@ -901,8 +856,15 @@ QtObject {
             nextTargets.push(targetName);
         else if (!enabled && index >= 0)
             nextTargets.splice(index, 1);
+        else
+            return;
         mirrorTargetNames = nextTargets;
-        if (mirrorRequested)
+        if (mirrorRequested && nextTargets.length === 0) {
+            if (displayConfirmationKind === "duplicate")
+                revertDisplayChanges();
+            else
+                stopMirror();
+        } else if (mirrorRequested)
             restartMirror();
     }
     function setNightlightEnabled(enabled) {
@@ -939,62 +901,48 @@ QtObject {
         Config.displayMainOutput = next;
     }
     function setVrrMode(output, mode) {
-        if (output === "")
-            return;
-
-        var normalizedMode = mode === "on" || mode === "on-demand" ? mode : "off";
-        var names = outputsToUpdate(output);
-        var commands = [];
-        for (var i = 0; i < names.length; ++i) {
-            commands.push(ensureOutputCommand(names[i], output));
-            commands.push(shellQuote(coreRunner) + " display-niri-set-vrr " + shellQuote(configPath) + " " + shellQuote(names[i]) + " " + shellQuote(normalizedMode));
-        }
-        executeConfigCommand(commands.join("; "));
-
-        var updated = Object.assign({}, kdlOptions);
-        for (var j = 0; j < names.length; ++j) {
-            updated[names[j]] = Object.assign({}, updated[names[j]] || {});
-            updated[names[j]].vrr = normalizedMode !== "off";
-            updated[names[j]].vrrMode = normalizedMode;
-        }
-        kdlOptions = updated;
-    }
-    function shellQuote(value) {
-        return "'" + String(value).replace(/'/g, "'\"'\"'") + "'";
+        if (["disabled", "always", "fullscreen"].indexOf(mode) !== -1)
+            queueOutputUpdates([
+                {
+                    "output": output,
+                    "vrr": mode
+                }
+            ]);
     }
     function startMirror() {
         if (!mirrorAvailable) {
-            modeConfirmationArmed = false;
-            displayModeError = "Install wl-mirror to enable Duplicate";
-            mirrorRequested = false;
+            mirrorPreparationFailed("Install wl-mirror to enable Duplicate");
             return;
         }
         ensureMirrorSelection();
         if (mirrorSourceName === "" || mirrorTargetNames.length === 0) {
-            modeConfirmationArmed = false;
-            displayModeError = "Connect at least two displays to enable Duplicate";
-            mirrorRequested = false;
+            mirrorPreparationFailed("Connect at least two displays to enable Duplicate");
             return;
         }
         displayModeError = "";
+        mirrorRequested = true;
+        displayModeApplying = true;
         if (mirrorProcess.running) {
-            mirrorProcess.running = false;
             mirrorRestartPending = true;
-            displayModeApplying = true;
+            mirrorProcess.running = false;
             return;
         }
         mirrorProcess.command = [mirrorRunner, mirrorSourceName, mirrorScaling].concat(mirrorTargetNames);
         mirrorProcess.running = true;
-        displayModeApplying = true;
     }
     function startPendingConfigUpdate() {
-        if (configUpdater.running || pendingConfigCommands.length === 0)
+        if (configUpdater.active || displayModeApplying || displayConfirmationPending || pendingConfigUpdates.length === 0)
             return;
-
-        var commands = pendingConfigCommands.slice();
-        pendingConfigCommands = [];
-        configUpdater.command = ["sh", "-c", commands.join("; ") + "; niri msg action load-config-file"];
-        configUpdater.running = true;
+        var updates = pendingConfigUpdates.slice();
+        pendingConfigUpdates = [];
+        displayModeError = "";
+        displayModeApplying = true;
+        displayChangeRevision++;
+        displayConfirmationOutputs = allOutputNames().sort().join("\n");
+        configUpdater.start("display.umbriel.apply", {
+            "configPath": configPath,
+            "updates": updates
+        });
     }
     function startPendingDarkmodeApply() {
         if (darkmodeApply.running || pendingDarkmodeMode === "")
@@ -1007,6 +955,7 @@ QtObject {
         darkmodeApply.running = true;
     }
     function stopMirror() {
+        mirrorReadyTimeout.stop();
         mirrorRequested = false;
         mirrorRestartPending = false;
         if (mirrorProcess.running) {
@@ -1014,71 +963,49 @@ QtObject {
             mirrorProcess.running = false;
         } else {
             mirrorActive = false;
+            displayModeApplying = false;
         }
     }
     function toggleOption(output, option, enabled) {
-        if (output === "")
+        if (option === "vrr")
+            setVrrMode(output, enabled ? "fullscreen" : "disabled");
+        else if (option === "focus")
+            queueOutputUpdates([
+                {
+                    "output": output,
+                    "focus_at_startup": enabled
+                }
+            ]);
+    }
+    function tryStartMirror() {
+        if (!hasMultipleOutputs || !mirrorSourceName || !mirrorTargetNames.length) {
+            mirrorPreparationFailed(qsTr("Connect at least two displays to enable Duplicate"));
             return;
-        if (option === "vrr") {
-            setVrrMode(output, enabled ? "on-demand" : "off");
+        }
+        const screens = Quickshell.screens.map(screen => screen.name);
+        const ready = [mirrorSourceName].concat(mirrorTargetNames).every(name => screens.includes(name) && activeOutputs.some(output => output.name === name));
+        if (!ready)
             return;
-        }
-        var names = outputsToUpdate(output);
-        var optionName = option === "vrr" ? "variable-refresh-rate" : "focus-at-startup";
-        var optionLine = option === "vrr" ? "variable-refresh-rate on-demand=true" : optionName;
-        var commands = [];
-        if (option === "focus" && enabled)
-            commands.push("sed -i 's|^[[:space:]]*focus-at-startup[[:space:]]*$|    // focus-at-startup|' " + configPath);
-        for (var i = 0; i < names.length; ++i) {
-            commands.push(ensureOutputCommand(names[i], output));
-            if (enabled) {
-                commands.push("sed -i '/output \"" + names[i] + "\" {/,/}/{s|//[[:space:]]*" + optionName + "|" + optionName + "|}' " + configPath);
-                commands.push("sed -n '/output \"" + names[i] + "\" {/,/}/p' " + configPath + " | grep -q '^[[:space:]]*" + optionName + "' || sed -i '/output \"" + names[i] + "\" {/,/}/{/}/i\\    " + optionLine + "' " + configPath);
-            } else {
-                commands.push("sed -i '/output \"" + names[i] + "\" {/,/}/{s|^[[:space:]]*" + optionName + "|    // " + optionName + "|}' " + configPath);
-            }
-        }
-        executeConfigCommand(commands.join("; "));
-
-        var updated = Object.assign({}, kdlOptions);
-        if (option === "focus" && enabled) {
-            for (var configuredOutput in updated) {
-                if (!updated.hasOwnProperty(configuredOutput))
-                    continue;
-                updated[configuredOutput] = Object.assign({}, updated[configuredOutput] || {});
-                updated[configuredOutput].focus = false;
-            }
-        }
-        for (var j = 0; j < names.length; ++j) {
-            updated[names[j]] = Object.assign({}, updated[names[j]] || {});
-            updated[names[j]][option] = enabled;
-        }
-        kdlOptions = updated;
+        mirrorReadyTimeout.stop();
+        startMirror();
     }
     function updateConfig(output, field, value) {
-        if (output === "")
+        if (["mode", "scale", "transform"].indexOf(field) === -1)
             return;
-        var names = outputsToUpdate(output);
-        var commands = [];
-        for (var i = 0; i < names.length; ++i) {
-            var name = names[i];
-            commands.push(ensureOutputCommand(name, output));
-            if (field === "mode") {
-                commands.push("sed -i '/output \"" + name + "\" {/,/}/{s/mode \".*\"/mode \"" + value + "\"/}' " + configPath);
-            } else if (field === "scale") {
-                commands.push("sed -i '/output \"" + name + "\" {/,/}/{s/scale [0-9.]*/scale " + value + "/}' " + configPath);
-            } else if (field === "transform") {
-                commands.push("sed -i '/output \"" + name + "\" {/,/}/{s/transform \".*\"/transform \"" + value + "\"/}' " + configPath);
-            }
-        }
-        executeConfigCommand(commands.join("; "));
+        var update = {
+            "output": output
+        };
+        update[field] = field === "scale" ? Number(value) : String(value);
+        queueOutputUpdates([update]);
     }
     function vrrMode(output) {
-        var values = kdlOptions[configIdentity(output)];
-        var mode = String(values && values.vrrMode || "");
-        if (mode === "off" || mode === "on" || mode === "on-demand")
-            return mode;
-        return values && values.vrr ? "on-demand" : "off";
+        var values = outputOptions[configIdentity(output)];
+        return String(values && values.vrrMode || "disabled");
+    }
+    function waitForMirrorOutputs() {
+        displayModeApplying = true;
+        mirrorReadyTimeout.restart();
+        refreshOutputs();
     }
     function writeNightlightConfig(temperature) {
         nightlightConfigFile.setText(nightlightConfigText(temperature));

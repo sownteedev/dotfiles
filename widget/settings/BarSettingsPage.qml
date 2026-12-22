@@ -10,13 +10,13 @@ Item {
     property string baselineState: ""
     readonly property bool headerActionEnabled: !SettingsHubService.busy
     readonly property string headerActionIcon: "document-save-symbolic"
-    readonly property string headerActionText: SettingsHubService.busy ? "Saving…" : "Apply & save"
+    readonly property string headerActionText: SettingsHubService.busy ? qsTr("Saving…") : qsTr("Apply & save")
     readonly property bool headerActionVisible: true
     readonly property bool headerResetVisible: baselineState !== "" && JSON.stringify(currentState()) !== baselineState
 
     function currentState() {
         return {
-            "barHeight": Number(heightField.text),
+            "barHeight": heightField.text.trim() === "" ? Config.barHeight : Number(heightField.text),
             "barDensity": densityChoice.value,
             "barShowActiveClient": activeClientToggle.checked,
             "barShowMedia": mediaToggle.checked,
@@ -71,181 +71,132 @@ Item {
 
         anchors.fill: parent
 
-        SettingsSectionCard {
-            Layout.fillWidth: true
+        SettingsExpressiveGroup {
             accentColor: Config.md3.secondary
-            compact: true
-            headerOutside: true
             iconName: "view-grid-symbolic"
-            note: "Global bar geometry. Responsive compression still applies on narrow outputs."
-            title: "Layout"
+            note: qsTr("Global bar geometry. Responsive compression still applies on narrow outputs.")
+            title: qsTr("Layout")
 
-            GridLayout {
-                Layout.fillWidth: true
-                columnSpacing: 12
-                columns: width >= 720 ? 2 : 1
-                rowSpacing: 12
-                uniformCellWidths: true
+            SettingsControlRow {
+                controlWidth: 160
+                label: qsTr("Bar height (px)")
+                note: qsTr("Allowed range: 40–72 px")
 
                 SettingsTextField {
                     id: heightField
 
                     Layout.fillWidth: true
-                    label: "Bar height (px)"
+                    fieldHeight: 42
+                    label: qsTr("Bar height (px)")
                     placeholder: "50"
+                    showLabel: false
 
                     inputItem.validator: IntValidator {
                         bottom: 40
                         top: 72
                     }
                 }
+            }
+            SettingsExpressiveTile {
                 SettingsChoiceRow {
                     id: densityChoice
 
                     Layout.fillWidth: true
-                    label: "Density"
+                    label: qsTr("Density")
+                    note: qsTr("Adjusts spacing between bar modules")
                     options: [
                         {
-                            "label": "Compact",
+                            "label": qsTr("Compact"),
                             "value": "compact"
                         },
                         {
-                            "label": "Comfortable",
+                            "label": qsTr("Comfortable"),
                             "value": "comfortable"
                         },
                         {
-                            "label": "Spacious",
+                            "label": qsTr("Spacious"),
                             "value": "spacious"
                         }
                     ]
-
-                    onSelected: value => densityChoice.value = value
                 }
             }
         }
-        SettingsSectionCard {
-            Layout.fillWidth: true
+        SettingsExpressiveGroup {
             accentColor: Config.md3.primary
-            compact: true
-            headerOutside: true
             iconName: "focus-windows-symbolic"
-            note: "Primary navigation and current workspace context"
-            title: "Left and center"
+            note: qsTr("Primary navigation and current workspace context")
+            title: qsTr("Left and center")
 
-            GridLayout {
-                Layout.fillWidth: true
-                columnSpacing: 10
-                columns: 1
-                rowSpacing: 10
-                uniformCellWidths: true
+            SettingsToggleTile {
+                id: activeClientToggle
 
-                SettingsToggleTile {
-                    id: activeClientToggle
+                label: qsTr("Active application")
+                note: qsTr("Focused application name and title")
+            }
+            SettingsToggleTile {
+                id: mediaToggle
 
-                    label: "Active application"
-                    note: "Focused application name and title"
+                label: qsTr("Media")
+                note: qsTr("Playback metadata and spectrum")
+            }
+            SettingsToggleTile {
+                id: workspacesToggle
 
-                    onToggled: value => checked = value
-                }
-                SettingsToggleTile {
-                    id: mediaToggle
-
-                    label: "Media"
-                    note: "Playback metadata and spectrum"
-
-                    onToggled: value => checked = value
-                }
-                SettingsToggleTile {
-                    id: workspacesToggle
-
-                    label: "Workspaces"
-                    note: "Workspace strip in the center zone"
-
-                    onToggled: value => checked = value
-                }
+                label: qsTr("Workspaces")
+                note: qsTr("Workspace strip in the center zone")
             }
         }
-        SettingsSectionCard {
-            Layout.columnSpan: pageContent.columnCount
-            Layout.fillWidth: true
+        SettingsExpressiveGroup {
             accentColor: Config.md3.tertiary
-            compact: true
-            headerOutside: true
             iconName: "emblem-system-symbolic"
-            note: "Status modules are hidden without stopping their underlying services"
-            title: "Status area"
+            note: qsTr("Status modules are hidden without stopping their underlying services")
+            title: qsTr("Status area")
 
-            GridLayout {
-                Layout.fillWidth: true
-                columnSpacing: 10
-                columns: 1
-                rowSpacing: 10
-                uniformCellWidths: true
+            SettingsToggleTile {
+                id: recordingToggle
 
-                SettingsToggleTile {
-                    id: recordingToggle
+                label: qsTr("Recording indicator")
+            }
+            SettingsToggleTile {
+                id: trayToggle
 
-                    label: "Recording indicator"
+                label: qsTr("System tray")
+            }
+            SettingsToggleTile {
+                id: microphoneToggle
 
-                    onToggled: value => checked = value
-                }
-                SettingsToggleTile {
-                    id: trayToggle
+                label: qsTr("Microphone privacy")
+            }
+            SettingsToggleTile {
+                id: networkToggle
 
-                    label: "System tray"
+                label: qsTr("Wi-Fi")
+            }
+            SettingsToggleTile {
+                id: bluetoothToggle
 
-                    onToggled: value => checked = value
-                }
-                SettingsToggleTile {
-                    id: microphoneToggle
+                label: qsTr("Bluetooth")
+            }
+            SettingsToggleTile {
+                id: batteryToggle
 
-                    label: "Microphone privacy"
+                label: qsTr("Battery")
+            }
+            SettingsToggleTile {
+                id: notificationsToggle
 
-                    onToggled: value => checked = value
-                }
-                SettingsToggleTile {
-                    id: networkToggle
+                label: qsTr("Notifications")
+            }
+            SettingsToggleTile {
+                id: weatherToggle
 
-                    label: "Wi-Fi"
+                label: qsTr("Weather")
+                note: qsTr("Current condition and temperature")
+            }
+            SettingsToggleTile {
+                id: clockToggle
 
-                    onToggled: value => checked = value
-                }
-                SettingsToggleTile {
-                    id: bluetoothToggle
-
-                    label: "Bluetooth"
-
-                    onToggled: value => checked = value
-                }
-                SettingsToggleTile {
-                    id: batteryToggle
-
-                    label: "Battery"
-
-                    onToggled: value => checked = value
-                }
-                SettingsToggleTile {
-                    id: notificationsToggle
-
-                    label: "Notifications"
-
-                    onToggled: value => checked = value
-                }
-                SettingsToggleTile {
-                    id: weatherToggle
-
-                    label: "Weather"
-                    note: "Current condition and temperature"
-
-                    onToggled: value => checked = value
-                }
-                SettingsToggleTile {
-                    id: clockToggle
-
-                    label: "Clock and date"
-
-                    onToggled: value => checked = value
-                }
+                label: qsTr("Clock and date")
             }
         }
     }

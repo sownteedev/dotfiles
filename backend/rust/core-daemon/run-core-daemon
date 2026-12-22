@@ -21,7 +21,7 @@ if [ "$#" -ge 1 ]; then
         theme-xsettings-apply|greeter-auth-status)
             standalone_mode=1
             ;;
-        request|request-stdin|clipboard-restore|display-ddc-get|display-ddc-set|display-niri-mode|display-niri-options|display-niri-persist|display-niri-set-vrr|display-sunshine-status|display-sunshine-apply|launcher-klipy-copy|wallpaper-engine-scan|wallpaper-engine-project|wallpaper-frame-probe|wallpaper-engine-preview|wallpaper-engine-cache-preview|wallpaper-backdrop)
+        request|request-stdin|workspace-action|clipboard-restore|display-ddc-get|display-ddc-set|display-umbriel-mode|display-umbriel-rotate|display-umbriel-options|display-umbriel-persist|display-umbriel-set-vrr|display-sunshine-status|display-sunshine-apply|launcher-klipy-copy|wallpaper-engine-scan|wallpaper-engine-project|wallpaper-frame-probe|wallpaper-engine-preview|wallpaper-engine-cache-preview|wallpaper-backdrop)
             client_mode=1
             ;;
     esac

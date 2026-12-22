@@ -1,4 +1,4 @@
-QT += core gui qml quick
+QT += core gui qml quick waylandclient-private
 
 CONFIG += c++17 plugin release
 TEMPLATE = lib
@@ -12,8 +12,10 @@ UI_DIR = build/ui
 
 SOURCES += \
     cachingimageprovider.cpp \
-    imagecacheplugin.cpp
+    imagecacheplugin.cpp \
+    shellwindowidentity.cpp
 
 HEADERS += \
     cachingimageprovider.hpp \
-    imagecacheplugin.hpp
+    imagecacheplugin.hpp \
+    shellwindowidentity.hpp

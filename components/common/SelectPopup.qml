@@ -29,6 +29,7 @@ Item {
     property real rightMargin: 12
     property real rowHeight: 46
     property real shadowOpacity: 1
+    property color surfaceColor: Config.md3.surface_container_high
     readonly property int visibleItemCount: {
         var count = 0;
         var values = model || [];
@@ -111,7 +112,7 @@ Item {
 
             border.color: Config.alpha(Config.md3.outline_variant, 0.48)
             border.width: 1
-            color: Config.md3.surface_container_high
+            color: root.surfaceColor
             height: Responsive.fit(desiredHeight, root.maxPopupHeight, root.rowHeight + 16)
             radius: Md3.shape.large
             width: Responsive.fit(root.popupWidth, root.width - root.rightMargin - 12, 180)
@@ -220,7 +221,7 @@ Item {
 
             readonly property real centerX: root.anchorX >= 0 && root.anchorWidth > 0 ? root.anchorX + root.anchorWidth / 2 : popupCard.x + popupCard.width - 32
 
-            color: Config.md3.surface_container_high
+            color: root.surfaceColor
             height: 8
             rotation: 45
             width: 8
@@ -229,7 +230,7 @@ Item {
             z: 0
         }
         Rectangle {
-            color: Config.md3.surface_container_high
+            color: root.surfaceColor
             height: 8
             width: 16
             x: caret.x - 4

@@ -18,8 +18,8 @@ Item {
 
         Rectangle {
             Layout.alignment: Qt.AlignHCenter
-            Layout.preferredHeight: 40
-            Layout.preferredWidth: 40
+            Layout.preferredHeight: 44
+            Layout.preferredWidth: 44
             color: Config.alpha(root.accentColor, 0.12)
             radius: Md3.shape.full
 
@@ -27,7 +27,7 @@ Item {
                 anchors.centerIn: parent
                 color: root.accentColor
                 name: root.iconName
-                size: 21
+                size: 24
             }
         }
         Text {

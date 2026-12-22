@@ -126,6 +126,7 @@ PanelWindow {
         popup.closedProgress = 1 - edgeDragProgress;
     }
 
+    WlrLayershell.layer: StateManager.controlNeedsOverlay(screen) ? WlrLayer.Overlay : WlrLayer.Top
     WlrLayershell.namespace: "sownteeshell-control-left"
     anchors.bottom: true
     anchors.left: true

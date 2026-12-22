@@ -7,10 +7,12 @@ import QtQuick.Layouts
 Rectangle {
     id: root
 
-    readonly property color activeStatusColor: Config.lightTheme ? "#256d35" : "#81c784"
+    readonly property color activeStatusColor: Config.lightTheme ? "#1f6d34" : "#81c784"
     readonly property bool filterMatches: root.matchesFilter(root.modelData, root.filterQuery)
     property string filterQuery: ""
+    property bool firstInGroup: false
     property string kind: "service"
+    property bool lastInGroup: false
     readonly property var modelData: {
         try {
             return JSON.parse(root.payload || "{}");
@@ -60,16 +62,30 @@ Rectangle {
     Layout.maximumHeight: root.filterMatches ? 68 : 0
     Layout.minimumHeight: 0
     Layout.preferredHeight: root.filterMatches ? 68 : 0
-    color: Config.alpha(Config.md3.on_surface, 0.04)
+    border.color: Config.alpha(Config.md3.outline_variant, Config.lightTheme ? 0.34 : 0.20)
+    border.width: 1
+    bottomLeftRadius: lastInGroup ? 18 : 4
+    bottomRightRadius: bottomLeftRadius
+    color: rowHover.hovered ? Config.md3.surface_container : Config.md3.surface_container_low
     implicitHeight: root.filterMatches ? 68 : 0
-    radius: Md3.shape.medium
+    topLeftRadius: firstInGroup ? 18 : 4
+    topRightRadius: topLeftRadius
     visible: root.filterMatches
 
+    Behavior on color {
+        Md3ColorAnimation {
+            role: "state"
+        }
+    }
+
+    HoverHandler {
+        id: rowHover
+    }
     RowLayout {
         anchors.fill: parent
-        anchors.leftMargin: Md3.spacing.sm
-        anchors.rightMargin: Md3.spacing.xs
-        spacing: Md3.spacing.sm
+        anchors.leftMargin: 16
+        anchors.rightMargin: 12
+        spacing: 12
 
         SettingsLabelBlock {
             Layout.fillWidth: true
@@ -79,8 +95,10 @@ Rectangle {
             supportingText: root.kind === "startup" ? (root.modelData.scope || "") + "  ·  " + (root.modelData.exec || "") : (root.modelData.description || root.modelData.subState || "") + (root.memoryText(root.modelData.memory) !== "" ? "  ·  " + root.memoryText(root.modelData.memory) : "")
         }
         Rectangle {
-            color: root.statusActive ? Config.alpha(root.activeStatusColor, 0.16) : Config.alpha(Config.md3.on_surface, 0.08)
-            implicitHeight: 28
+            border.color: root.statusActive ? Config.alpha(root.activeStatusColor, 0.32) : Config.alpha(Config.md3.outline_variant, 0.35)
+            border.width: 1
+            color: root.statusActive ? Config.alpha(root.activeStatusColor, Config.lightTheme ? 0.14 : 0.16) : Config.md3.surface_container_high
+            implicitHeight: 26
             implicitWidth: statusText.implicitWidth + 18
             radius: Md3.shape.full
 
@@ -90,8 +108,8 @@ Rectangle {
                 anchors.centerIn: parent
                 color: root.statusActive ? root.activeStatusColor : Config.md3.on_surface_variant
                 font.family: Config.fontName
-                font.pixelSize: Md3.typeScale.labelMedium.size
-                font.weight: Md3.typeScale.labelMedium.weight
+                font.pixelSize: 11
+                font.weight: Font.DemiBold
                 text: root.kind === "startup" ? (root.modelData.enabled ? qsTr("On") : qsTr("Off")) : root.modelData.state || qsTr("Unknown")
             }
         }
@@ -100,49 +118,60 @@ Rectangle {
             visible: root.kind === "user" || root.kind === "system"
 
             SettingsActionButton {
+                Layout.preferredHeight: 36
+                Layout.preferredWidth: 36
                 enabled: root.serviceManageable && !DiagnosticsService.mutationBusy && root.modelData.state !== "active"
                 iconName: "media-playback-start-symbolic"
                 iconOnly: true
+                iconSize: 18
                 tooltipText: qsTr("Start")
 
                 onClicked: root.actionRequested("start")
             }
             SettingsActionButton {
+                Layout.preferredHeight: 36
+                Layout.preferredWidth: 36
                 destructive: true
                 enabled: root.serviceManageable && !DiagnosticsService.mutationBusy && root.modelData.state === "active"
                 iconName: "media-playback-stop-symbolic"
                 iconOnly: true
+                iconSize: 18
                 tooltipText: qsTr("Stop")
 
                 onClicked: root.actionRequested("stop")
             }
             SettingsActionButton {
+                Layout.preferredHeight: 36
+                Layout.preferredWidth: 36
                 enabled: root.serviceManageable && !DiagnosticsService.mutationBusy
                 iconName: "view-refresh-symbolic"
                 iconOnly: true
+                iconSize: 18
                 tooltipText: qsTr("Restart")
 
                 onClicked: root.actionRequested("restart")
             }
             SettingsActionButton {
+                Layout.preferredHeight: 36
+                Layout.preferredWidth: 36
                 enabled: root.serviceManageable && root.startupToggleAvailable && !DiagnosticsService.mutationBusy
                 iconName: root.startupEnabled ? "toggle_on" : "toggle_off"
                 iconOnly: true
+                iconSize: 18
                 primary: root.startupEnabled
                 tooltipText: !root.startupToggleAvailable ? qsTr("Startup cannot be toggled (%1)").arg(root.modelData.startup || "unknown") : root.kind === "system" ? (root.startupEnabled ? qsTr("Disable at boot") : qsTr("Enable at boot")) : (root.startupEnabled ? qsTr("Disable at login") : qsTr("Enable at login"))
 
                 onClicked: root.actionRequested(root.startupEnabled ? "disable" : "enable")
             }
         }
-        SettingsActionButton {
+        ToggleSwitch {
+            Layout.alignment: Qt.AlignVCenter
+            accessibleName: root.modelData.name || root.modelData.file || qsTr("Startup app")
+            checked: root.modelData.enabled === true
             enabled: !DiagnosticsService.mutationBusy && root.kind === "startup" && ["user", "system"].indexOf(root.modelData.scope) >= 0
-            iconName: root.modelData.enabled ? "toggle_on" : "toggle_off"
-            iconOnly: true
-            primary: root.modelData.enabled === true
-            tooltipText: root.modelData.enabled ? qsTr("Disable at login") : qsTr("Enable at login")
             visible: root.kind === "startup"
 
-            onClicked: root.toggleRequested(!root.modelData.enabled)
+            onToggled: checked => root.toggleRequested(checked)
         }
     }
 }

@@ -1,9 +1,11 @@
 pragma Singleton
+pragma ComponentBehavior: Bound
 import QtQuick
 
 QtObject {
     id: root
 
+    readonly property int appWindowRadius: 26
     readonly property int barIconSize: 24
     readonly property QtObject elevation: QtObject {
         function blur(level) {
@@ -220,6 +222,7 @@ QtObject {
             "web-browser-symbolic": "language",
             "window-close-symbolic": "close",
             "window-maximize-symbolic": "fullscreen",
+            "window-minimize-symbolic": "remove",
             "window-new-symbolic": "open_in_new",
             "window-restore-symbolic": "fullscreen_exit",
             "x-office-calendar-symbolic": "calendar_month",
@@ -254,6 +257,9 @@ QtObject {
             "brightness_6": 0xe3ab,
             "calculate": 0xea5f,
             "calendar_month": 0xebcc,
+            "calendar_view_day": 0xe936,
+            "calendar_view_month": 0xefe7,
+            "calendar_view_week": 0xefe8,
             "center_focus_strong": 0xe3b4,
             "check": 0xe5ca,
             "check_box": 0xe9de,
@@ -355,12 +361,14 @@ QtObject {
             "play_arrow": 0xe037,
             "power_settings_new": 0xf8c7,
             "progress_activity": 0xe9d0,
+            "push_pin": 0xf10d,
             "public": 0xe80b,
             "qr_code_scanner": 0xf206,
             "rainy": 0xf176,
             "rainy_light": 0xf61e,
             "redo": 0xe15a,
             "refresh": 0xe5d5,
+            "remove": 0xe15b,
             "repeat": 0xe040,
             "repeat_one": 0xe041,
             "restart_alt": 0xf053,
@@ -394,6 +402,7 @@ QtObject {
             "terminal": 0xeb8e,
             "text_fields": 0xe262,
             "thunderstorm": 0xebdb,
+            "today": 0xe8df,
             "toggle_off": 0xe9f5,
             "toggle_on": 0xe9f6,
             "touch_app": 0xe913,
@@ -404,6 +413,7 @@ QtObject {
             "vertical_split": 0xe949,
             "video_library": 0xe04a,
             "videocam": 0xe04b,
+            "view_agenda": 0xe8e9,
             "view_carousel": 0xe8eb,
             "view_column": 0xe8ec,
             "view_list": 0xe8ef,
@@ -504,6 +514,8 @@ QtObject {
             return standard;
         }
     }
+    readonly property SettingsMetrics settings: SettingsMetrics {
+    }
     readonly property QtObject shape: QtObject {
         readonly property real extraLarge: 28
         readonly property real extraLargeIncreased: 32
@@ -515,14 +527,7 @@ QtObject {
         readonly property real none: 0
         readonly property real small: 8
     }
-    readonly property QtObject spacing: QtObject {
-        readonly property real lg: 24
-        readonly property real md: 16
-        readonly property real sm: 12
-        readonly property real xl: 32
-        readonly property real xs: 8
-        readonly property real xxl: 48
-        readonly property real xxs: 4
+    readonly property Spacing spacing: Spacing {
     }
     readonly property QtObject state: QtObject {
         readonly property real disabledContainer: 0.12
@@ -668,5 +673,25 @@ QtObject {
     function iconText(name) {
         const codepoint = iconCodepoint(name);
         return codepoint > 0 ? String.fromCodePoint(codepoint) : "";
+    }
+
+    component SettingsMetrics: QtObject {
+        readonly property real columnWidth: 920
+        readonly property real editorInset: 10
+        readonly property real groupGap: root.spacing.md + rowGap
+        readonly property real headerGap: root.spacing.lg
+        readonly property real rowGap: 3
+        readonly property real rowInset: tileInset + editorInset
+        readonly property real tileInset: 18
+        readonly property real verticalInset: 6
+    }
+    component Spacing: QtObject {
+        readonly property real lg: 24
+        readonly property real md: 16
+        readonly property real sm: 12
+        readonly property real xl: 32
+        readonly property real xs: 8
+        readonly property real xxl: 48
+        readonly property real xxs: 4
     }
 }

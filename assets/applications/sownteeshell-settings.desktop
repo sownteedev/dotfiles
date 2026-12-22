@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=SownteeShell Settings
-Comment=Configure SownteeShell and the Niri desktop
+Comment=Configure SownteeShell and the Umbriel desktop
 Exec=sownteeshell open settings
 Icon=sownteeshell-settings
 Terminal=false

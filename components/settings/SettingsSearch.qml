@@ -84,25 +84,25 @@ ColumnLayout {
 
     Rectangle {
         Layout.fillWidth: true
-        Layout.preferredHeight: 56
-        border.color: searchInput.activeFocus ? Config.md3.primary : Config.md3.outline_variant
-        border.width: 1
-        color: Config.md3.surface_container_high
+        Layout.preferredHeight: 44
+        border.color: searchInput.activeFocus ? Config.md3.primary : Config.alpha(Config.md3.outline_variant, Config.lightTheme ? 0.52 : 0.36)
+        border.width: searchInput.activeFocus ? 2 : 1
+        color: Config.md3.surface_container_low
         radius: Md3.shape.full
 
         Behavior on border.color {
-            ColorAnimation {
-                duration: Config.animationDuration(Md3.motion.short3)
+            Md3ColorAnimation {
+                role: "state"
             }
         }
 
         Md3Icon {
             anchors.left: parent.left
-            anchors.leftMargin: 18
+            anchors.leftMargin: 14
             anchors.verticalCenter: parent.verticalCenter
-            color: Config.md3.on_surface_variant
+            color: searchInput.activeFocus ? Config.md3.primary : Config.md3.on_surface_variant
             name: "search"
-            size: 22
+            size: 20
         }
         TextInput {
             id: searchInput
@@ -110,14 +110,14 @@ ColumnLayout {
             activeFocusOnTab: true
             anchors.bottom: parent.bottom
             anchors.left: parent.left
-            anchors.leftMargin: 52
+            anchors.leftMargin: 42
             anchors.right: clearButton.visible ? clearButton.left : profileButton.left
-            anchors.rightMargin: 10
+            anchors.rightMargin: 8
             anchors.top: parent.top
             clip: true
             color: Config.md3.on_surface
             font.family: Config.fontName
-            font.pixelSize: Md3.typography.bodyLarge
+            font.pixelSize: 13
             selectByMouse: true
             verticalAlignment: TextInput.AlignVCenter
 
@@ -173,12 +173,12 @@ ColumnLayout {
 
             accentColor: Config.md3.primary
             anchors.right: parent.right
-            anchors.rightMargin: 8
+            anchors.rightMargin: 7
             anchors.verticalCenter: parent.verticalCenter
-            height: 40
+            height: 30
             scale: profileMouse.pressed ? 0.94 : profileMouse.containsMouse ? 1.04 : 1
             sourcePath: Config.profileImagePath
-            width: 40
+            width: 30
 
             Behavior on scale {
                 ScaleAnimator {
@@ -210,16 +210,16 @@ ColumnLayout {
             height: Math.min(Math.max(64, resultsColumn.implicitHeight + 16), 8 * 52 + 16)
             padding: 8
             popupType: Popup.Item
-            visible: searchInput.text.trim() !== ""
+            visible: root.visible && searchInput.activeFocus && searchInput.text.trim() !== ""
             width: root.width
             x: 0
             y: 0
             z: 100
 
             background: Rectangle {
-                border.color: Config.alpha(Config.md3.outline_variant, 0.44)
+                border.color: Config.appPopupOutline
                 border.width: 1
-                color: Config.md3.surface_container_high
+                color: Config.appPopupSurface
                 radius: Md3.shape.large
             }
             contentItem: Flickable {
@@ -244,12 +244,13 @@ ColumnLayout {
                         delegate: Rectangle {
                             id: resultButton
 
+                            readonly property bool highlighted: resultMouse.containsMouse || root.selectedIndex === index
                             required property int index
                             required property var modelData
 
                             Layout.fillWidth: true
                             Layout.preferredHeight: 48
-                            color: resultMouse.containsMouse || root.selectedIndex === resultButton.index ? Config.md3.secondary_container : "transparent"
+                            color: highlighted ? Config.md3.secondary_container : "transparent"
                             radius: Md3.shape.medium
 
                             Column {
@@ -261,7 +262,7 @@ ColumnLayout {
                                 spacing: 1
 
                                 Text {
-                                    color: Config.md3.on_surface
+                                    color: resultButton.highlighted ? Config.md3.on_secondary_container : Config.md3.on_surface
                                     elide: Text.ElideRight
                                     font.family: Config.fontName
                                     font.pixelSize: Md3.typography.bodyMedium
@@ -270,7 +271,7 @@ ColumnLayout {
                                     width: parent.width
                                 }
                                 Text {
-                                    color: Config.md3.on_surface_variant
+                                    color: resultButton.highlighted ? Config.alpha(Config.md3.on_secondary_container, 0.82) : Config.md3.on_surface_variant
                                     elide: Text.ElideRight
                                     font.family: Config.fontName
                                     font.pixelSize: Md3.typography.labelSmall

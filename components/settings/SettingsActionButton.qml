@@ -9,12 +9,13 @@ Rectangle {
     property bool dimWhenDisabled: true
     property string iconName: ""
     property bool iconOnly: false
-    property int iconSize: 20
+    property int iconSize: 19
     property bool primary: false
     property bool spinning: false
     property string text: ""
     property int textPixelSize: Md3.typeScale.labelLarge.size
-    property int textWeight: Md3.typeScale.labelLarge.weight
+    property int textWeight: Font.DemiBold
+    property bool tonal: false
     property string tooltipText: ""
 
     signal clicked
@@ -23,14 +24,24 @@ Rectangle {
 
     Accessible.name: tooltipText !== "" ? tooltipText : text
     Accessible.role: Accessible.Button
-    activeFocusOnTab: false
+    activeFocusOnTab: true
     border.color: "transparent"
     border.width: 1
-    color: primary ? Config.md3.primary : destructive ? Config.md3.error_container : Config.md3.surface_container_high
-    implicitHeight: 48
-    implicitWidth: iconOnly ? implicitHeight : content.implicitWidth + 34
-    opacity: enabled || !dimWhenDisabled ? 1 : Md3.state.disabledContent
-    radius: iconOnly ? Md3.shape.full : Md3.shape.large
+    color: {
+        if (!enabled && dimWhenDisabled)
+            return Config.md3.surface_container_high;
+        if (primary)
+            return Config.md3.primary;
+        if (destructive)
+            return Config.md3.error_container;
+        if (tonal)
+            return Config.md3.secondary_container;
+        return Config.md3.surface_container_high;
+    }
+    implicitHeight: 42
+    implicitWidth: iconOnly ? implicitHeight : content.implicitWidth + 32
+    opacity: enabled || !dimWhenDisabled ? 1 : 0.62
+    radius: Md3.shape.full
     z: mouse.containsMouse ? 1 : 0
 
     Behavior on color {
@@ -51,17 +62,19 @@ Rectangle {
             root.clicked();
     }
     Keys.onReturnPressed: event => {
-        root.clicked();
+        if (root.enabled)
+            root.clicked();
         event.accepted = true;
     }
     Keys.onSpacePressed: event => {
-        root.clicked();
+        if (root.enabled)
+            root.clicked();
         event.accepted = true;
     }
 
     Rectangle {
         anchors.fill: parent
-        color: Config.alpha(root.primary ? Config.md3.on_primary : root.destructive ? Config.md3.on_error_container : Config.md3.on_surface, mouse.pressed ? Md3.state.pressed : mouse.containsMouse ? Md3.state.hover : 0)
+        color: Config.alpha(!root.enabled ? Config.md3.on_surface : root.primary ? Config.md3.on_primary : root.destructive ? Config.md3.on_error_container : root.tonal ? Config.md3.on_secondary_container : Config.md3.on_surface, mouse.pressed ? Md3.state.pressed : mouse.containsMouse ? Md3.state.hover : 0)
         radius: root.radius
 
         Behavior on color {
@@ -74,7 +87,7 @@ Rectangle {
         id: content
 
         anchors.centerIn: parent
-        spacing: Math.max(10, Math.round(root.iconSize * 0.5))
+        spacing: Math.max(8, Math.round(root.iconSize * 0.45))
 
         Item {
             id: iconSlot
@@ -86,7 +99,7 @@ Rectangle {
 
             Md3Icon {
                 anchors.centerIn: parent
-                color: root.primary ? Config.md3.on_primary : root.destructive ? Config.md3.on_error_container : Config.md3.on_surface_variant
+                color: !root.enabled && root.dimWhenDisabled ? Config.md3.on_surface_variant : root.primary ? Config.md3.on_primary : root.destructive ? Config.md3.on_error_container : root.tonal ? Config.md3.on_secondary_container : Config.md3.on_surface
                 name: root.iconName
                 size: root.iconSize
                 visible: !root.spinning && root.iconName !== ""
@@ -95,17 +108,17 @@ Rectangle {
                 id: actionSpinner
 
                 anchors.centerIn: parent
-                color: root.primary ? Config.md3.on_primary : root.destructive ? Config.md3.on_error_container : Config.md3.primary
-                height: Math.max(18, root.iconSize - 2)
-                lineWidth: 2.2
+                color: root.primary ? Config.md3.on_primary : root.destructive ? Config.md3.on_error_container : root.tonal ? Config.md3.on_secondary_container : Config.md3.primary
+                height: Math.max(16, root.iconSize - 2)
+                lineWidth: 2
                 running: root.spinning && root.visible
                 visible: root.spinning
-                width: Math.max(18, root.iconSize - 2)
+                width: Math.max(16, root.iconSize - 2)
             }
         }
         Text {
             anchors.verticalCenter: parent.verticalCenter
-            color: root.primary ? Config.md3.on_primary : root.destructive ? Config.md3.on_error_container : Config.md3.on_surface_variant
+            color: !root.enabled && root.dimWhenDisabled ? Config.md3.on_surface_variant : root.primary ? Config.md3.on_primary : root.destructive ? Config.md3.on_error_container : root.tonal ? Config.md3.on_secondary_container : Config.md3.on_surface
             font.family: Config.fontName
             font.letterSpacing: Md3.typeScale.labelLarge.letterSpacing
             font.pixelSize: root.textPixelSize

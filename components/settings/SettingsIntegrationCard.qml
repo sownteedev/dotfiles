@@ -25,30 +25,33 @@ Rectangle {
     Accessible.role: Accessible.Grouping
     Layout.alignment: Qt.AlignTop
     Layout.fillWidth: true
+    border.color: Config.alpha(Config.md3.outline_variant, Config.lightTheme ? 0.36 : 0.22)
+    border.width: 1
     color: Config.md3.surface_container_low
-    implicitHeight: body.implicitHeight + 2 * Md3.spacing.md
-    radius: Md3.shape.large
+    implicitHeight: body.implicitHeight + 36
+    radius: 20
 
     ColumnLayout {
         id: body
 
         anchors.left: parent.left
-        anchors.leftMargin: Md3.spacing.md + Md3.spacing.xxs
+        anchors.leftMargin: Md3.settings.rowInset
         anchors.right: parent.right
-        anchors.rightMargin: Md3.spacing.md + Md3.spacing.xxs
+        anchors.rightMargin: Md3.settings.rowInset
         anchors.top: parent.top
-        anchors.topMargin: Md3.spacing.md
-        spacing: Md3.spacing.md
+        anchors.topMargin: 18
+        spacing: 16
 
         RowLayout {
             Layout.fillWidth: true
-            spacing: Md3.spacing.sm
+            spacing: 12
 
             Rectangle {
+                Layout.alignment: Qt.AlignVCenter
                 Layout.preferredHeight: 44
                 Layout.preferredWidth: 44
-                color: Config.alpha(root.accentColor, 0.14)
-                radius: Md3.shape.medium
+                color: Config.alpha(root.accentColor, Config.lightTheme ? 0.14 : 0.16)
+                radius: 13
 
                 Md3Icon {
                     anchors.centerIn: parent
@@ -59,48 +62,68 @@ Rectangle {
                 }
             }
             SettingsLabelBlock {
+                Layout.alignment: Qt.AlignVCenter
                 Layout.fillWidth: true
                 emphasized: true
                 headline: root.title
+                headlineSize: 15
                 supportingText: root.note
             }
             Rectangle {
                 Accessible.name: root.statusText
                 Accessible.role: Accessible.StaticText
-                Layout.preferredHeight: 38
-                Layout.preferredWidth: 38
-                color: Config.alpha(root.statusColor, 0.14)
+                Layout.alignment: Qt.AlignVCenter
+                Layout.preferredHeight: 30
+                Layout.preferredWidth: statusRow.implicitWidth + 20
+                border.color: Config.alpha(root.statusColor, 0.28)
+                border.width: 1
+                color: Config.alpha(root.statusColor, Config.lightTheme ? 0.12 : 0.15)
                 radius: Md3.shape.full
-                visible: root.statusIcon !== ""
+                visible: root.statusText !== "" || root.statusIcon !== ""
 
-                Md3Icon {
+                Row {
+                    id: statusRow
+
                     anchors.centerIn: parent
-                    color: root.statusColor
-                    filled: true
-                    name: root.statusIcon
-                    size: 20
-                }
-                Md3ToolTip {
-                    text: root.statusText
-                    visible: statusMouse.containsMouse && root.statusText !== ""
-                }
-                MouseArea {
-                    id: statusMouse
+                    spacing: 6
 
-                    acceptedButtons: Qt.NoButton
-                    anchors.fill: parent
-                    hoverEnabled: true
+                    Md3Icon {
+                        anchors.verticalCenter: parent.verticalCenter
+                        color: root.statusColor
+                        filled: true
+                        name: root.statusIcon
+                        size: 16
+                        visible: root.statusIcon !== ""
+                    }
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        color: root.statusColor
+                        font.family: Config.fontName
+                        font.pixelSize: 12
+                        font.weight: Font.DemiBold
+                        text: root.statusText
+                        visible: text !== ""
+                    }
                 }
             }
             SettingsActionButton {
+                Layout.alignment: Qt.AlignVCenter
+                Layout.preferredHeight: 38
                 enabled: root.actionEnabled
                 iconName: root.actionIcon
-                iconOnly: true
+                iconOnly: root.actionText === ""
                 text: root.actionText
-                visible: root.actionVisible && root.actionIcon !== ""
+                tonal: true
+                visible: root.actionVisible && (root.actionIcon !== "" || root.actionText !== "")
 
                 onClicked: root.actionClicked()
             }
+        }
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 1
+            color: Config.alpha(Config.md3.outline_variant, 0.24)
+            visible: details.children.length > 0
         }
         ColumnLayout {
             id: details

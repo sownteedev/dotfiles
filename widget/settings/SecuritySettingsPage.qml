@@ -37,7 +37,7 @@ Item {
         }
         return result;
     }
-    property string greeterSessionValue: "niri"
+    property string greeterSessionValue: "umbriel"
     readonly property bool headerActionEnabled: !SettingsHubService.busy
     readonly property string headerActionIcon: "document-save-symbolic"
     readonly property string headerActionText: SettingsHubService.busy ? qsTr("Saving…") : qsTr("Apply & save")
@@ -177,6 +177,8 @@ Item {
         if (["hidden", "icons", "full"].indexOf(lockPrivacyValue) < 0)
             lockPrivacyValue = Config.notificationShowOnLock ? "full" : "hidden";
 
+        faceAttemptsChoice.value = String(faceAttemptValue);
+        lockPrivacyChoice.value = lockPrivacyValue;
         baselineState = JSON.stringify(currentState());
     }
     function testGreeter() {
@@ -232,36 +234,43 @@ Item {
 
         target: SettingsHubService
     }
-    Column {
-        anchors.centerIn: parent
-        spacing: Md3.spacing.sm
-        visible: !FaceAuthService.initialized
-
-        AnimatedSpinner {
-            anchors.horizontalCenter: parent.horizontalCenter
-            color: Config.md3.primary
-            height: 28
-            running: visible
-            width: 28
-        }
-        Text {
-            color: Config.md3.on_surface_variant
-            font.family: Config.fontName
-            font.pixelSize: Md3.typeScale.bodyMedium.size
-            text: qsTr("Loading face authentication…")
-        }
-    }
     SettingsPageContent {
         id: pageContent
 
         anchors.fill: parent
-        visible: FaceAuthService.initialized
+        scrollBarColor: Config.md3.tertiary
 
-        SettingsSectionCard {
-            Layout.fillWidth: true
+        onMovementStarted: {
+            root.cameraPopupOpen = false;
+            root.sessionPopupOpen = false;
+        }
+
+        SettingsExpressiveTile {
+            visible: !FaceAuthService.initialized
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 12
+
+                AnimatedSpinner {
+                    Layout.alignment: Qt.AlignVCenter
+                    color: Config.md3.primary
+                    height: 22
+                    running: !FaceAuthService.initialized && root.visible
+                    width: 22
+                }
+                Text {
+                    Layout.fillWidth: true
+                    color: Config.md3.on_surface_variant
+                    font.family: Config.fontName
+                    font.pixelSize: Md3.typeScale.bodyMedium.size
+                    text: qsTr("Loading face authentication status…")
+                }
+            }
+        }
+        SettingsExpressiveGroup {
             accentColor: Config.md3.primary
-            compact: true
-            headerOutside: true
+            enabled: FaceAuthService.initialized
             iconName: "system-lock-screen-symbolic"
             note: FaceAuthService.installed ? qsTr("Face unlock stays scoped to the SownteeShell lock screen; password fallback is always available") : qsTr("Howdy support is installed by the theme installer")
             title: qsTr("Unlock")
@@ -272,9 +281,7 @@ Item {
                 label: qsTr("Enable face authentication")
                 note: FaceAuthService.models.length > 0 ? qsTr("Use Howdy before falling back to the password") : qsTr("Add a face model before enabling")
 
-                onToggled: value => {
-                    return FaceAuthService.setEnabled(value);
-                }
+                onToggled: value => FaceAuthService.setEnabled(value)
             }
             SettingsToggleRow {
                 checked: root.faceRetryOnWakeValue
@@ -282,376 +289,374 @@ Item {
                 label: qsTr("Retry after monitor wake")
                 note: qsTr("Start a fresh face scan when the display turns back on")
 
-                onToggled: value => {
-                    return root.faceRetryOnWakeValue = value;
-                }
+                onToggled: value => root.faceRetryOnWakeValue = value
             }
-            SettingsChoiceRow {
-                Layout.fillWidth: true
+            SettingsExpressiveTile {
                 enabled: FaceAuthService.installed
-                label: qsTr("Maximum face attempts")
-                note: qsTr("After this many attempts the lock screen switches to password input")
-                options: [
-                    {
-                        "label": qsTr("1 attempt"),
-                        "value": "1"
-                    },
-                    {
-                        "label": qsTr("2 attempts"),
-                        "value": "2"
-                    },
-                    {
-                        "label": qsTr("3 attempts"),
-                        "value": "3"
-                    }
-                ]
-                value: String(root.faceAttemptValue)
 
-                onSelected: value => {
-                    root.faceAttemptValue = Number(value);
+                SettingsChoiceRow {
+                    id: faceAttemptsChoice
+
+                    Layout.fillWidth: true
+                    enabled: FaceAuthService.installed
+                    label: qsTr("Maximum face attempts")
+                    note: qsTr("After this many attempts the lock screen switches to password input")
+                    options: [
+                        {
+                            "label": qsTr("1 attempt"),
+                            "value": "1"
+                        },
+                        {
+                            "label": qsTr("2 attempts"),
+                            "value": "2"
+                        },
+                        {
+                            "label": qsTr("3 attempts"),
+                            "value": "3"
+                        }
+                    ]
+
+                    onSelected: value => root.faceAttemptValue = Number(value)
                 }
             }
         }
-        SettingsSectionCard {
-            Layout.fillWidth: true
+        SettingsExpressiveGroup {
             accentColor: Config.md3.secondary
-            compact: true
-            headerOutside: true
+            enabled: FaceAuthService.initialized
             iconName: "camera-web-symbolic"
             note: qsTr("The preview is loaded only while the test screen is open")
             title: qsTr("Camera")
 
             SettingsSelectRow {
-                Layout.fillWidth: true
                 accentColor: Config.md3.secondary
+                controlWidth: 260
                 enabled: root.cameraDeviceOptions.length > 0 && !FaceAuthService.busy
                 label: qsTr("Camera device")
                 note: root.cameraDeviceOptions.length > 0 ? qsTr("%1 capture camera(s) detected").arg(root.cameraDeviceOptions.length) : qsTr("Install the updated camera helper, then refresh")
                 valueText: root.cameraLabel()
 
-                onClicked: sourceItem => {
-                    return root.openCameraPopup(sourceItem);
-                }
+                onClicked: sourceItem => root.openCameraPopup(sourceItem)
             }
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 12
-
-                Text {
+            SettingsExpressiveTile {
+                RowLayout {
                     Layout.fillWidth: true
-                    color: Config.md3.on_surface_variant
-                    font.family: Config.fontName
-                    font.letterSpacing: Md3.typeScale.bodyMedium.letterSpacing
-                    font.pixelSize: Md3.typeScale.bodyMedium.size
-                    font.weight: Md3.typeScale.bodyMedium.weight
-                    lineHeight: Md3.typeScale.bodyMedium.lineHeight
-                    lineHeightMode: Text.FixedHeight
-                    text: qsTr("Changing the Howdy camera requires administrator authorization")
-                    wrapMode: Text.Wrap
-                }
-                SettingsActionButton {
-                    iconName: "camera-photo-symbolic"
-                    primary: true
-                    text: qsTr("Preview & test")
+                    spacing: 12
 
-                    onClicked: {
-                        root.cameraPopupOpen = false;
-                        root.sessionPopupOpen = false;
-                        cameraPreviewLoader.active = true;
+                    Text {
+                        Layout.fillWidth: true
+                        color: Config.md3.on_surface_variant
+                        font.family: Config.fontName
+                        font.letterSpacing: Md3.typeScale.bodyMedium.letterSpacing
+                        font.pixelSize: Md3.typeScale.bodyMedium.size
+                        font.weight: Md3.typeScale.bodyMedium.weight
+                        lineHeight: Md3.typeScale.bodyMedium.lineHeight
+                        lineHeightMode: Text.FixedHeight
+                        text: qsTr("Changing the Howdy camera requires administrator authorization")
+                        wrapMode: Text.Wrap
+                    }
+                    SettingsActionButton {
+                        iconName: "camera-photo-symbolic"
+                        primary: true
+                        text: qsTr("Preview & test")
+
+                        onClicked: {
+                            root.cameraPopupOpen = false;
+                            root.sessionPopupOpen = false;
+                            cameraPreviewLoader.active = true;
+                        }
                     }
                 }
             }
         }
-        SettingsSectionCard {
-            Layout.fillWidth: true
+        SettingsExpressiveGroup {
             accentColor: Config.md3.tertiary
-            compact: true
-            headerOutside: true
+            enabled: FaceAuthService.initialized
             iconName: "avatar-default-symbolic"
             note: qsTr("Add models for different lighting or appearance, then test recognition")
             title: qsTr("Face models")
 
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 10
-
-                SettingsTextField {
-                    id: modelLabelField
-
+            SettingsExpressiveTile {
+                GridLayout {
                     Layout.fillWidth: true
-                    editable: FaceAuthService.installed && !FaceAuthService.busy
-                    inputItem.maximumLength: 24
-                    label: qsTr("New model label")
-                    placeholder: qsTr("Desk, daylight, glasses…")
+                    columnSpacing: 10
+                    columns: width >= 560 ? 2 : 1
+                    rowSpacing: 10
 
-                    inputItem.onAccepted: {
-                        if (FaceAuthService.installed && !FaceAuthService.busy)
-                            FaceAuthService.addModel(modelLabelField.text.trim());
-                    }
-                }
-                SettingsActionButton {
-                    Layout.alignment: Qt.AlignBottom
-                    enabled: FaceAuthService.installed && !FaceAuthService.busy
-                    iconName: "list-add-symbolic"
-                    primary: true
-                    text: FaceAuthService.activeAction === "add" ? qsTr("Scanning…") : qsTr("Add")
-
-                    onClicked: FaceAuthService.addModel(modelLabelField.text.trim())
-                }
-                SettingsActionButton {
-                    Layout.alignment: Qt.AlignBottom
-                    enabled: FaceAuthService.models.length > 0 && !FaceAuthService.busy
-                    iconName: "emblem-ok-symbolic"
-                    text: FaceAuthService.activeAction === "test" ? qsTr("Testing…") : qsTr("Test")
-
-                    onClicked: FaceAuthService.testModel()
-                }
-                SettingsActionButton {
-                    Layout.alignment: Qt.AlignBottom
-                    enabled: !FaceAuthService.busy
-                    iconName: "view-refresh-symbolic"
-                    iconOnly: true
-                    text: qsTr("Refresh face models")
-
-                    onClicked: FaceAuthService.refresh()
-                }
-            }
-            Rectangle {
-                Layout.fillWidth: true
-                color: Config.alpha(FaceAuthService.statusSuccess ? Config.md3.primary : Config.md3.error, 0.1)
-                implicitHeight: statusText.implicitHeight + 22
-                radius: 12
-                visible: FaceAuthService.statusMessage !== ""
-
-                Text {
-                    id: statusText
-
-                    anchors.fill: parent
-                    anchors.margins: 11
-                    color: FaceAuthService.statusSuccess ? Config.md3.primary : Config.md3.error
-                    font.family: Config.fontName
-                    font.letterSpacing: Md3.typeScale.bodyMedium.letterSpacing
-                    font.pixelSize: Md3.typeScale.bodyMedium.size
-                    font.weight: Md3.typeScale.bodyMedium.weight
-                    lineHeight: Md3.typeScale.bodyMedium.lineHeight
-                    lineHeightMode: Text.FixedHeight
-                    text: FaceAuthService.statusMessage
-                    wrapMode: Text.Wrap
-                }
-            }
-            ColumnLayout {
-                Layout.fillWidth: true
-                spacing: 8
-                visible: FaceAuthService.models.length > 0
-
-                Repeater {
-                    model: FaceAuthService.models
-
-                    delegate: Rectangle {
-                        id: modelRow
-
-                        property bool confirmingRemoval: false
-                        required property var modelData
+                    SettingsTextField {
+                        id: modelLabelField
 
                         Layout.fillWidth: true
-                        color: Config.alpha(Config.md3.on_surface, 0.045)
-                        implicitHeight: 68
-                        radius: 13
+                        editable: FaceAuthService.installed && !FaceAuthService.busy
+                        inputItem.maximumLength: 24
+                        label: qsTr("New model label")
+                        placeholder: qsTr("Desk, daylight, glasses…")
 
-                        Timer {
-                            id: confirmTimer
-
-                            interval: 2500
-
-                            onTriggered: modelRow.confirmingRemoval = false
+                        inputItem.onAccepted: {
+                            if (FaceAuthService.installed && !FaceAuthService.busy)
+                                FaceAuthService.addModel(modelLabelField.text.trim());
                         }
-                        RowLayout {
-                            anchors.fill: parent
-                            anchors.margins: 13
-                            spacing: 12
+                    }
+                    RowLayout {
+                        Layout.alignment: Qt.AlignBottom
+                        spacing: 8
 
-                            Rectangle {
-                                Layout.preferredHeight: 40
-                                Layout.preferredWidth: 40
-                                color: Config.alpha(Config.md3.tertiary, 0.15)
-                                radius: 12
+                        SettingsActionButton {
+                            enabled: FaceAuthService.installed && !FaceAuthService.busy
+                            iconName: "list-add-symbolic"
+                            primary: true
+                            text: FaceAuthService.activeAction === "add" ? qsTr("Scanning…") : qsTr("Add")
 
-                                Md3Icon {
-                                    anchors.centerIn: parent
-                                    color: Config.md3.tertiary
-                                    name: "avatar-default-symbolic"
-                                    size: 24
-                                }
+                            onClicked: FaceAuthService.addModel(modelLabelField.text.trim())
+                        }
+                        SettingsActionButton {
+                            enabled: FaceAuthService.models.length > 0 && !FaceAuthService.busy
+                            iconName: "emblem-ok-symbolic"
+                            text: FaceAuthService.activeAction === "test" ? qsTr("Testing…") : qsTr("Test")
+                            tonal: true
+
+                            onClicked: FaceAuthService.testModel()
+                        }
+                        SettingsActionButton {
+                            enabled: !FaceAuthService.busy
+                            iconName: "view-refresh-symbolic"
+                            iconOnly: true
+                            text: qsTr("Refresh face models")
+
+                            onClicked: FaceAuthService.refresh()
+                        }
+                    }
+                }
+                Rectangle {
+                    Layout.fillWidth: true
+                    border.color: Config.alpha(FaceAuthService.statusSuccess ? Config.md3.primary : Config.md3.error, 0.34)
+                    border.width: 1
+                    color: Config.alpha(FaceAuthService.statusSuccess ? Config.md3.primary : Config.md3.error, Config.lightTheme ? 0.12 : 0.14)
+                    implicitHeight: statusText.implicitHeight + 20
+                    radius: 12
+                    visible: FaceAuthService.statusMessage !== ""
+
+                    Text {
+                        id: statusText
+
+                        anchors.fill: parent
+                        anchors.margins: 10
+                        color: FaceAuthService.statusSuccess ? Config.md3.primary : Config.md3.error
+                        font.family: Config.fontName
+                        font.letterSpacing: Md3.typeScale.bodyMedium.letterSpacing
+                        font.pixelSize: Md3.typeScale.bodyMedium.size
+                        font.weight: Font.Medium
+                        lineHeight: Md3.typeScale.bodyMedium.lineHeight
+                        lineHeightMode: Text.FixedHeight
+                        text: FaceAuthService.statusMessage
+                        wrapMode: Text.Wrap
+                    }
+                }
+            }
+            Repeater {
+                model: FaceAuthService.models
+
+                delegate: SettingsExpressiveTile {
+                    id: modelRow
+
+                    property bool confirmingRemoval: false
+                    required property var modelData
+
+                    Timer {
+                        id: confirmTimer
+
+                        interval: 2500
+
+                        onTriggered: modelRow.confirmingRemoval = false
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 12
+
+                        Rectangle {
+                            Layout.alignment: Qt.AlignVCenter
+                            Layout.preferredHeight: 38
+                            Layout.preferredWidth: 38
+                            color: Config.alpha(Config.md3.tertiary, Config.lightTheme ? 0.14 : 0.16)
+                            radius: 11
+
+                            Md3Icon {
+                                anchors.centerIn: parent
+                                color: Config.md3.tertiary
+                                filled: true
+                                name: "avatar-default-symbolic"
+                                size: 21
                             }
-                            SettingsLabelBlock {
-                                Layout.fillWidth: true
-                                emphasized: true
-                                headline: modelRow.modelData.label
-                                supportingMaximumLineCount: 1
-                                supportingText: qsTr("%1 · ID %2").arg(root.modelDate(modelRow.modelData.time)).arg(modelRow.modelData.id)
-                            }
-                            SettingsActionButton {
-                                enabled: !FaceAuthService.busy
-                                iconName: modelRow.confirmingRemoval ? "dialog-warning-symbolic" : "user-trash-symbolic"
-                                text: modelRow.confirmingRemoval ? qsTr("Confirm") : qsTr("Remove")
+                        }
+                        SettingsLabelBlock {
+                            Layout.fillWidth: true
+                            emphasized: true
+                            headline: modelRow.modelData.label
+                            supportingMaximumLineCount: 1
+                            supportingText: qsTr("%1 · ID %2").arg(root.modelDate(modelRow.modelData.time)).arg(modelRow.modelData.id)
+                        }
+                        SettingsActionButton {
+                            Layout.preferredHeight: 38
+                            destructive: modelRow.confirmingRemoval
+                            enabled: !FaceAuthService.busy
+                            iconName: modelRow.confirmingRemoval ? "dialog-warning-symbolic" : "user-trash-symbolic"
+                            text: modelRow.confirmingRemoval ? qsTr("Confirm") : qsTr("Remove")
+                            tonal: !modelRow.confirmingRemoval
 
-                                onClicked: {
-                                    if (!modelRow.confirmingRemoval) {
-                                        modelRow.confirmingRemoval = true;
-                                        confirmTimer.restart();
-                                    } else {
-                                        confirmTimer.stop();
-                                        FaceAuthService.removeModel(modelRow.modelData.id);
-                                    }
+                            onClicked: {
+                                if (!modelRow.confirmingRemoval) {
+                                    modelRow.confirmingRemoval = true;
+                                    confirmTimer.restart();
+                                } else {
+                                    confirmTimer.stop();
+                                    FaceAuthService.removeModel(modelRow.modelData.id);
                                 }
                             }
                         }
                     }
                 }
             }
-            Text {
-                Layout.fillWidth: true
-                color: Config.alpha(Config.md3.on_surface_variant, 0.62)
-                font.family: Config.fontName
-                font.letterSpacing: Md3.typeScale.bodyMedium.letterSpacing
-                font.pixelSize: Md3.typeScale.bodyMedium.size
-                font.weight: Md3.typeScale.bodyMedium.weight
-                horizontalAlignment: Text.AlignHCenter
-                lineHeight: Md3.typeScale.bodyMedium.lineHeight
-                lineHeightMode: Text.FixedHeight
-                text: FaceAuthService.installed ? qsTr("No face models yet") : qsTr("Howdy support is missing")
+            SettingsExpressiveTile {
                 visible: FaceAuthService.models.length === 0
+
+                SettingsEmptyState {
+                    Layout.fillWidth: true
+                    accentColor: Config.md3.tertiary
+                    iconName: "avatar-default-symbolic"
+                    text: FaceAuthService.installed ? qsTr("No face models enrolled yet") : qsTr("Howdy support is missing")
+                }
             }
         }
-        SettingsSectionCard {
-            Layout.fillWidth: true
+        SettingsExpressiveGroup {
             accentColor: Config.md3.secondary
-            compact: true
-            headerOutside: true
             iconName: "preferences-desktop-display-symbolic"
             note: qsTr("Boot login remains password-only; these options only choose the desktop session")
             title: qsTr("Greeter")
 
             SettingsSelectRow {
                 accentColor: Config.md3.secondary
+                controlWidth: 240
                 label: qsTr("Default desktop session")
                 note: qsTr("Automatic uses the installer fallback when no remembered session is available")
                 valueText: root.greeterSessionLabel()
 
-                onClicked: sourceItem => {
-                    return root.openSessionPopup(sourceItem);
-                }
+                onClicked: sourceItem => root.openSessionPopup(sourceItem)
             }
             SettingsToggleRow {
                 checked: root.greeterRememberLastSessionValue
                 label: qsTr("Remember last session")
                 note: qsTr("Use the session selected on the previous successful login")
 
-                onToggled: value => {
-                    return root.greeterRememberLastSessionValue = value;
-                }
+                onToggled: value => root.greeterRememberLastSessionValue = value
             }
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 12
+            SettingsExpressiveTile {
+                GridLayout {
+                    Layout.fillWidth: true
+                    columnSpacing: 12
+                    columns: width >= 580 ? 2 : 1
+                    rowSpacing: 10
 
+                    Text {
+                        Layout.fillWidth: true
+                        color: root.greeterDeployMessage !== "" ? (root.greeterDeploySuccess ? Config.md3.primary : Config.md3.error) : Config.md3.on_surface_variant
+                        font.family: Config.fontName
+                        font.letterSpacing: Md3.typeScale.bodyMedium.letterSpacing
+                        font.pixelSize: Md3.typeScale.bodyMedium.size
+                        font.weight: Md3.typeScale.bodyMedium.weight
+                        lineHeight: Md3.typeScale.bodyMedium.lineHeight
+                        lineHeightMode: Text.FixedHeight
+                        text: root.greeterDeployMessage !== "" ? root.greeterDeployMessage : qsTr("Test with real PAM authentication. Wrong passwords may count toward account lockout. No desktop session is started.")
+                        wrapMode: Text.Wrap
+                    }
+                    RowLayout {
+                        Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
+                        spacing: 8
+
+                        SettingsActionButton {
+                            iconName: "video-display-symbolic"
+                            text: qsTr("Test Greeter")
+                            tonal: true
+
+                            onClicked: root.testGreeter()
+                        }
+                        SettingsActionButton {
+                            enabled: !root.greeterDeployBusy
+                            iconName: "system-software-update-symbolic"
+                            primary: true
+                            spinning: root.greeterDeployBusy
+                            text: root.greeterDeployBusy ? qsTr("Deploying…") : qsTr("Sync to Greetd")
+
+                            onClicked: root.deployGreeter()
+                        }
+                    }
+                }
                 Text {
                     Layout.fillWidth: true
-                    color: root.greeterDeployMessage !== "" ? (root.greeterDeploySuccess ? Config.md3.primary : Config.md3.error) : Config.md3.on_surface_variant
+                    color: GreeterSettingsService.errorMessage !== "" ? Config.md3.error : Config.md3.on_surface_variant
                     font.family: Config.fontName
                     font.letterSpacing: Md3.typeScale.bodyMedium.letterSpacing
                     font.pixelSize: Md3.typeScale.bodyMedium.size
                     font.weight: Md3.typeScale.bodyMedium.weight
                     lineHeight: Md3.typeScale.bodyMedium.lineHeight
                     lineHeightMode: Text.FixedHeight
-                    text: root.greeterDeployMessage !== "" ? root.greeterDeployMessage : qsTr("Test with real PAM authentication. Wrong passwords may count toward account lockout. No desktop session is started.")
+                    text: GreeterSettingsService.errorMessage || GreeterSettingsService.statusMessage
+                    visible: text !== ""
                     wrapMode: Text.Wrap
                 }
-                SettingsActionButton {
-                    iconName: "video-display-symbolic"
-                    primary: false
-                    text: qsTr("Test Greeter")
-
-                    onClicked: root.testGreeter()
-                }
-                SettingsActionButton {
-                    enabled: !root.greeterDeployBusy
-                    iconName: "system-software-update-symbolic"
-                    primary: true
-                    spinning: root.greeterDeployBusy
-                    text: root.greeterDeployBusy ? qsTr("Deploying…") : qsTr("Sync to Greetd")
-
-                    onClicked: root.deployGreeter()
-                }
-            }
-            Text {
-                Layout.fillWidth: true
-                color: GreeterSettingsService.errorMessage !== "" ? Config.md3.error : Config.md3.on_surface_variant
-                font.family: Config.fontName
-                font.letterSpacing: Md3.typeScale.bodyMedium.letterSpacing
-                font.pixelSize: Md3.typeScale.bodyMedium.size
-                font.weight: Md3.typeScale.bodyMedium.weight
-                lineHeight: Md3.typeScale.bodyMedium.lineHeight
-                lineHeightMode: Text.FixedHeight
-                text: GreeterSettingsService.errorMessage || GreeterSettingsService.statusMessage
-                visible: text !== ""
-                wrapMode: Text.Wrap
             }
         }
-        SettingsSectionCard {
-            Layout.fillWidth: true
+        SettingsExpressiveGroup {
             accentColor: Config.md3.primary
-            compact: true
-            headerOutside: true
             iconName: "preferences-system-notifications-symbolic"
             note: qsTr("Control what appears before the session is authenticated")
             title: qsTr("Lock screen notifications")
 
-            SettingsChoiceRow {
-                Layout.fillWidth: true
-                label: qsTr("Content visibility")
-                note: qsTr("Icons only keeps application context without exposing message text")
-                options: [
-                    {
-                        "label": qsTr("Hidden"),
-                        "value": "hidden"
-                    },
-                    {
-                        "label": qsTr("Icons only"),
-                        "value": "icons"
-                    },
-                    {
-                        "label": qsTr("Full content"),
-                        "value": "full"
-                    }
-                ]
-                value: root.lockPrivacyValue
+            SettingsExpressiveTile {
+                SettingsChoiceRow {
+                    id: lockPrivacyChoice
 
-                onSelected: value => {
-                    root.lockPrivacyValue = value;
+                    Layout.fillWidth: true
+                    label: qsTr("Content visibility")
+                    note: qsTr("Icons only keeps application context without exposing message text")
+                    options: [
+                        {
+                            "label": qsTr("Hidden"),
+                            "value": "hidden"
+                        },
+                        {
+                            "label": qsTr("Icons only"),
+                            "value": "icons"
+                        },
+                        {
+                            "label": qsTr("Full content"),
+                            "value": "full"
+                        }
+                    ]
+
+                    onSelected: value => root.lockPrivacyValue = value
                 }
             }
         }
-        SettingsSectionCard {
-            Layout.fillWidth: true
+        SettingsExpressiveGroup {
             accentColor: Config.md3.error
-            compact: true
-            headerOutside: true
             iconName: "dialog-warning-symbolic"
             note: qsTr("RGB face recognition is convenient, not equivalent to a depth or infrared sensor")
             title: qsTr("Security note")
 
-            Text {
-                Layout.fillWidth: true
-                color: Config.alpha(Config.md3.on_surface_variant, 0.72)
-                font.family: Config.fontName
-                font.letterSpacing: Md3.typeScale.bodyMedium.letterSpacing
-                font.pixelSize: Md3.typeScale.bodyMedium.size
-                font.weight: Md3.typeScale.bodyMedium.weight
-                lineHeight: Md3.typeScale.bodyMedium.lineHeight
-                lineHeightMode: Text.FixedHeight
-                text: qsTr("Face unlock may be fooled by a photo or video. Keep your password private and available. Successful and failed camera snapshots remain disabled.")
-                wrapMode: Text.Wrap
+            SettingsExpressiveTile {
+                tileColor: Config.alpha(Config.md3.error_container, Config.lightTheme ? 0.38 : 0.28)
+
+                Text {
+                    Layout.fillWidth: true
+                    color: Config.md3.on_surface
+                    font.family: Config.fontName
+                    font.letterSpacing: Md3.typeScale.bodyMedium.letterSpacing
+                    font.pixelSize: Md3.typeScale.bodyMedium.size
+                    font.weight: Md3.typeScale.bodyMedium.weight
+                    lineHeight: Md3.typeScale.bodyMedium.lineHeight
+                    lineHeightMode: Text.FixedHeight
+                    text: qsTr("Face unlock may be fooled by a photo or video. Keep your password private and available. Successful and failed camera snapshots remain disabled.")
+                    wrapMode: Text.Wrap
+                }
             }
         }
     }
@@ -668,6 +673,7 @@ Item {
         popupY: root.cameraPopupY
         rightMargin: root.cameraPopupRightMargin
         shadowOpacity: 0.5
+        surfaceColor: Config.appPopupSurface
         z: 40
 
         onDismissed: root.cameraPopupOpen = false
@@ -688,6 +694,7 @@ Item {
         popupY: root.sessionPopupY
         rightMargin: root.sessionPopupRightMargin
         shadowOpacity: 0.5
+        surfaceColor: Config.appPopupSurface
         z: 40
 
         onDismissed: root.sessionPopupOpen = false
