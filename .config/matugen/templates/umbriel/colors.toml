@@ -36,6 +36,7 @@ minimize_glyph = "{{colors.on_surface.default.hex}}ff"
 minimize_glyph_hover = "{{colors.on_surface.default.hex}}ff"
 
 [colors.tab_bar]
+tab_gap = "{{colors.surface_container_lowest.default.hex}}ff"
 active = "{{colors.primary.default.hex}}ff"
 active_text = "{{colors.on_primary.default.hex}}ff"
 active_unfocused = "{{colors.outline_variant.default.hex}}ff"

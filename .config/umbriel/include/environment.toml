@@ -11,6 +11,13 @@ GLFW_IM_MODULE = "ibus"
 INPUT_METHOD = "fcitx"
 
 GBM_BACKEND = "nvidia-drm"
+__GLX_VENDOR_LIBRARY_NAME = "nvidia"
+
+#  _____  __  __     _     __  __   ____    _      _____
+# | ____| \ \/ /    / \   |  \/  | |  _ \  | |    | ____|
+# |  _|    \  /    / _ \  | |\/| | | |_) | | |    |  _|
+# | |___   /  \   / ___ \ | |  | | |  __/  | |___ | |___
+# |_____| /_/\_\ /_/   \_\|_|  |_| |_|     |_____||_____|
+
 # __NV_PRIME_RENDER_OFFLOAD = "1"
 # LIBVA_DRIVER_NAME = "nvidia"
-__GLX_VENDOR_LIBRARY_NAME = "nvidia"

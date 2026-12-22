@@ -36,7 +36,7 @@ minimize_glyph = "#E1E2E9FF"
 minimize_glyph_hover = "#E1E2E9FF"
 
 [colors.tab_bar]
-# tab_gap = "#0d0d10ff"     # Màu khe giữa các tab khi attach là joined hoặc framed
+tab_gap = "#0d0d10ff"
 active = "#7aa3ffff"
 active_text = "#141419ff"
 active_unfocused = "#292933ff"

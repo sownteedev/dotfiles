@@ -1,4 +1,10 @@
-# [[security_context_rule]]
-# allow_globals = []
-# match.app_id = "org\\.example\\.ClipboardManager"
-# match.sandbox_engine = "org\\.flatpak"
+#  _____  __  __     _     __  __   ____    _      _____
+# | ____| \ \/ /    / \   |  \/  | |  _ \  | |    | ____|
+# |  _|    \  /    / _ \  | |\/| | | |_) | | |    |  _|
+# | |___   /  \   / ___ \ | |  | | |  __/  | |___ | |___
+# |_____| /_/\_\ /_/   \_\|_|  |_| |_|     |_____||_____|
+
+# [[security_context_rule]]                             # Chi cap quyen cho ung dung tin cay; luon giu ca hai bo loc
+# match.sandbox_engine = "^org[.]flatpak$"              # Chi ap dung cho ket noi tu Flatpak
+# match.app_id = "^org[.]example[.]ClipboardManager$"   # Thay bang ID chinh xac cua trinh quan ly clipboard
+# allow_globals = ["ext_data_control_manager_v1"]       # Quan ly clipboard khi khong co focus; ung dung phai ket noi lai

@@ -1,14 +1,26 @@
 [general]
-# focus_on_activate = false                                                                         # Cho ứng dụng lấy focus khi gửi yêu cầu kích hoạt
-# honor_restored_maximize = false                                                                   # Tôn trọng trạng thái phóng to ứng dụng khôi phục khi mở lại
 mod_key = "Super"
 show_cheatsheet = false
+focus_on_activate = false
+honor_restored_maximize = false
+attach_modal_dialogs = true
+nvidia_sync_workaround = true
 xwayland = true
-# xwayland_native_resolution = true                                                                 # Cho ứng dụng X11 dùng độ phân giải vật lý trên màn hình có scale
-# xwayland_xsettings = false                                                                        # Công bố scale và theme con trỏ cho ứng dụng X11 qua XSETTINGS
-# xwayland_primary_output = "DP-1"                                                                  # Màn hình chính X11; thay bằng tên màn hình thực tế
-# nvidia_sync_workaround = false                                                                    # Chờ GPU NVIDIA khi thiếu đồng bộ tường minh; chỉ đổi nếu cần xử lý lỗi hiển thị
-# attach_modal_dialogs = false                                                                      # Gắn hộp thoại modal vào cửa sổ cha thay vì quản lý độc lập
+xwayland_native_resolution = false
+xwayland_xsettings = true
+xwayland_primary_output = ""
 
 [screencast]
 disable_dynamic_confirmation = true
+
+[screenshot]
+region_modifier = "none"
+region_border_width = 2.0
+region_dim_opacity = 0.52
+show_region_hint = false
+show_region_dimensions = false
+freeze_screen = true
+confirm_region = true
+path = "~/Pictures/Screenshots/%Y-%m-%d_%H-%M-%S.png"
+save_to_file = true
+copy_to_clipboard = true

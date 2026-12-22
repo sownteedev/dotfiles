@@ -18,8 +18,19 @@ shader = "../effects/cursor/soft-glow/shader.glsl"
 palette = true
 radius = 72
 
-# [effects.preset.example-border]                                            # Mẫu shader viền; cần thêm shader = "..." hợp lệ trước khi bật
-# kind = "border"                                                            # Các option bên dưới chỉ dùng với preset border, không thêm vào soft-glow
+#  _____  __  __     _     __  __   ____    _      _____
+# | ____| \ \/ /    / \   |  \/  | |  _ \  | |    | ____|
+# |  _|    \  /    / _ \  | |\/| | | |_) | | |    |  _|
+# | |___   /  \   / ___ \ | |  | | |  __/  | |___ | |___
+# |_____| /_/\_\ /_/   \_\|_|  |_| |_|     |_____||_____|
+
+# [include]                                                                  # Nạp hai preset có sẵn của Umbriel; chưa áp dụng hiệu ứng
+# files = ["/usr/share/umbriel/effects/window/scanlines/effect.toml", "/usr/share/umbriel/effects/screen/vignette/effect.toml"]
+
+# [effects.preset.example]                                                   # Chọn một loại preset và shader tương ứng.
+# kind = "border"                                                            # animation, border, window, backdrop, screen hoặc cursor
+# shader = "/usr/share/umbriel/effects/border/pulse/shader.glsl"             # Đặt border = "example" trong [effects] để sử dụng
+# palette = true                                                             # Cho phép shader dùng bảng màu của compositor
 # padding = 0                                                                # Vùng trong suốt dành cho hiệu ứng bên ngoài viền, pixel logic
 # speed = 1.0                                                                # Hệ số thời gian shader; 0 giữ thời gian ở 0
 # animated = true                                                            # false đóng băng thời gian shader
@@ -27,11 +38,13 @@ radius = 72
 # light.spread = 80                                                          # Tầm lan ánh sáng viền; khai báo light bật phần ánh sáng
 # light.intensity = 1.0                                                      # Cường độ ánh sáng từ viền, 0–4
 # light.threshold = 0.5                                                      # Ngưỡng độ sáng của pixel viền để phát sáng, 0–1
+
+# # Với cursor: chỉ dùng kind, shader, palette và radius như soft-glow ở trên.
+# # radius = 72                                                              # Bán kính hiệu ứng con trỏ
+# # Với backdrop: chỉ giữ kind = "backdrop" và shader = "../effects/backdrop/example/shader.glsl".
+# # Đặt backdrop_effect = "example" trong window_rule cần dùng.
+
 # [effects.pool.example-cursors]                                             # Nhóm preset cursor để chọn luân phiên/ngẫu nhiên
 # kind = "cursor"                                                            # Loại pool phải khớp các preset trong choose
 # choose = ["soft-glow"]                                                     # Tên preset đã tồn tại; thêm các preset cursor khác khi tạo xong
 # selection = "unused_first"                                                 # unused_first ưu tiên chưa dùng; round_robin tuần tự; random ngẫu nhiên
-
-# [effects.preset.example-backdrop]                                         # Mẫu shader nền cửa sổ; chỉ bật sau khi có file shader hợp lệ
-# kind = "backdrop"                                                         # Loại preset mới; gán bằng window_rule.backdrop_effect, không dùng pool
-# shader = "../effects/backdrop/example/shader.glsl"                        # Đường dẫn ví dụ CHƯA tồn tại; thay bằng shader backdrop thật

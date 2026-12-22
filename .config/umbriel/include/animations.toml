@@ -4,17 +4,15 @@ duration_ms = 250
 curve = "easeout"
 
 [animation.windows_in]
-# duration_ms = 250
-# effect = ""
 enabled = true
+effect = ""
 curve = "spring:0.7,2000"
 style = "popin"
 scale = 0.1
 
 [animation.windows_out]
-# duration_ms = 250
-# effect = ""
 enabled = true
+effect = ""
 curve = "spring:1,2000"
 style = "popin"
 scale = 0.8
@@ -29,39 +27,33 @@ max_displacement_px = 200.0
 settle_after_pause_s = 0.25
 
 [animation.windows_move]
-# duration_ms = 250
-# effect = ""
 enabled = true
+effect = ""
 curve = "spring:1,1500"
 
 [animation.windows_resize]
-# duration_ms = 250
 enabled = true
 curve = "spring:1,900"
 
 [animation.windows_opacity]
-# duration_ms = 250
 enabled = true
 curve = "spring:1,900"
 
 [animation.workspaces]
-# duration_ms = 250
-# effect = ""
-style = "slide"
 enabled = true
+effect = ""
+style = "slide"
 curve = "spring:0.8,1200"
 
 [animation.overview]
-# duration_ms = 250
-# effect = ""
 enabled = true
+effect = ""
 curve = "spring:0.8,1000"
 workspace_curve = "spring:0.7,1000"
 
 [animation.scratchpad]
-# duration_ms = 250
-# effect = ""
 enabled = false
+effect = ""
 dim = 0.5
 blur = true
 blur_strength = 1.0
@@ -73,26 +65,35 @@ curve = "easeoutcubic"
 duration_ms = 200
 
 [animation.dialogs]
-# curve = "easeout"
-# duration_ms = 250
 enabled = true
+duration_ms = 250
 dim = 0.3
 
 [animation.border]
-# duration_ms = 250
-# effect = ""
 enabled = false
+effect = ""
 curve = "spring:1,900"
 
 [animation.dim_unfocused]
-# curve = "easeout"
-# duration_ms = 250
-# effect = ""
 enabled = false
+duration_ms = 250
+effect = ""
 dim = 0.0
 
 [animation.layers]
-# curve = "easeout"
-# duration_ms = 250
-# effect = ""
 enabled = false
+duration_ms = 250
+effect = ""
+
+#  _____  __  __     _     __  __   ____    _      _____
+# | ____| \ \/ /    / \   |  \/  | |  _ \  | |    | ____|
+# |  _|    \  /    / _ \  | |\/| | | |_) | | |    |  _|
+# | |___   /  \   / ___ \ | |  | | |  __/  | |___ | |___
+# |_____| /_/\_\ /_/   \_\|_|  |_| |_|     |_____||_____|
+
+# [animation.beziers]                             # Đặt tên đường cong để dùng lại trong nhiều hiệu ứng
+# soft_exit = [0.22, 1.0, 0.36, 1.0]             # x1, y1, x2, y2; dùng curve = "soft_exit" cùng duration_ms
+
+# [animation.springs.soft_snap]                   # Dùng curve = "soft_snap" thay cho "spring:0.85,900"
+# damping = 0.85                                 # Dưới 1 có độ nảy; 1 dừng tại đích mà không nảy
+# stiffness = 900.0                              # Độ cứng càng cao càng nhanh ổn định; spring tự tính thời lượng

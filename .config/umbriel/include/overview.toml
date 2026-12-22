@@ -3,6 +3,16 @@ all_workspaces = true
 all_outputs = false
 workspace_strip = true
 
+[overview.switcher]
+style = "carousel"
+mru = false
+show_caption = false
+show_count = false
+show_app_icon = true
+colorize_icons = false
+show_all_outputs = true
+current_workspace_only = false
+
 [overview]
 zoom = 0.45
 workspace_wallpaper = true

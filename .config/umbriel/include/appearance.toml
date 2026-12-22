@@ -24,8 +24,8 @@ font = "SF Pro Text Medium 10.5"
 title_align = "left"
 
 [appearance.tab_bar]
-# attach = "none"           # none: cách cửa sổ theo gap; joined: sát cửa sổ; framed: chung khung viền
 visible = true
+attach = "none"             # none: cách cửa sổ theo gap; joined: sát cửa sổ; framed: chung khung viền
 height = 24
 gap = -1
 font = "SF Pro Text Medium 10.5"
@@ -40,8 +40,8 @@ title_align = "center"
 title_format = "{title}"    # Dùng {title}, {app_id}, {index}; đặt "" để hiện ô tab không chữ
 
 [appearance.blur]
-# client_requests = true
 enabled = true
+client_requests = true
 brightness = 0.9
 contrast = 0.9
 noise = 0.02

@@ -1,9 +1,4 @@
 [output."California Institute of Technology 0x161D 0x00006001"]
-# color_profile = "none"                                                     # none / edid hoặc đường dẫn ICC; mô tả màu màn hình SDR
-# sdr_gamut = "native"                                                       # native / srgb; áp dụng khi color_profile có hiệu lực
-# workspaces = "dynamic"                                                     # Workspace động; cũng nhận số lượng cố định hoặc mảng tên
-# layout.mode = "stacking"                                                   # Ghi đè layout mặc định riêng màn hình này; ví dụ, không tự bật
-# layout.scrolling.default_extent_fraction = 1.0                             # Bề rộng/cao cột scrolling mặc định theo tỉ lệ viewport trên màn hình này
 enabled = true
 mode = "2560x1600@165.019"
 scale = 1.0
@@ -13,12 +8,48 @@ focus_at_startup = true
 vrr = "fullscreen"
 hdr = "auto"
 tearing = true
-# min_workspaces = 10
+direct_scanout = true
+bit_depth = 8
+color_profile = "none"
+sdr_gamut = "native"
+sdr_white = 203.0
+sdr_transfer = "gamma22"
+workspaces = "dynamic"
+min_workspaces = 1
 workspace_axis = "vertical"
 cyclic_workspaces = true
-bit_depth = 8
-# direct_scanout = true                                          # Cho phép xuất trực tiếp buffer ứng dụng khi đủ điều kiện
-# screen_cast_effect = "wisps"                                   # Preset/pool hiệu ứng màn hình khi màn hình đang được capture
-# screen_effect = "off"                                          # Preset/pool hiệu ứng riêng cho màn hình này; off để tắt
-# sdr_white = 203.0                                              # Độ sáng trắng của nội dung SDR khi xuất HDR, đơn vị nit
-# sdr_transfer = "gamma22"                                       # Cách diễn giải SDR trong HDR: gamma22 hoặc srgb
+
+#  _____  __  __     _     __  __   ____    _      _____
+# | ____| \ \/ /    / \   |  \/  | |  _ \  | |    | ____|
+# |  _|    \  /    / _ \  | |\/| | | |_) | | |    |  _|
+# | |___   /  \   / ___ \ | |  | | |  __/  | |___ | |___
+# |_____| /_/\_\ /_/   \_\|_|  |_| |_|     |_____||_____|
+
+# [output."DP-1"]                                      # Thay DP-1 bằng config_name từ umbriel outputs --json. Không khai báo lại màn đã có.
+# enabled = true                                       # Bật màn hình
+# mode = "1920x1080@60"                               # Độ phân giải và tần số quét được màn hình hỗ trợ
+# scale = 1.0                                          # Hệ số hiển thị
+# transform = "normal"                                 # normal, 90, 180, 270 hoặc flipped, flipped-90, flipped-180, flipped-270
+# position = [0, 0]                                    # Tọa độ góc trên trái theo pixel logic
+# focus_at_startup = false                             # Ưu tiên màn hình này khi bắt đầu phiên
+# vrr = "fullscreen"                                   # disabled, always, fullscreen hoặc fullscreen_any
+# tearing = false                                      # Cho phép xé hình
+# direct_scanout = true                                # Xuất trực tiếp bộ đệm của ứng dụng khi đủ điều kiện
+
+# # Màu sắc và hiệu ứng
+# bit_depth = 8                                        # Độ sâu màu mỗi kênh
+# hdr = "auto"                                         # off, on, auto hoặc fullscreen
+# color_profile = "none"                               # none, edid hoặc đường dẫn ICC cho màn hình SDR
+# sdr_gamut = "native"                                 # native hoặc srgb khi sử dụng color_profile
+# sdr_white = 203.0                                    # Độ sáng trắng của nội dung SDR khi xuất HDR, đơn vị nit
+# sdr_transfer = "gamma22"                             # Cách diễn giải SDR trong HDR: gamma22 hoặc srgb
+# screen_effect = "off"                                # Preset hoặc pool hiệu ứng màn hình, off để tắt
+# screen_cast_effect = "off"                           # Hiệu ứng khi chia sẻ màn hình, off để tắt
+
+# # Workspace và bố trí
+# workspaces = "dynamic"                               # dynamic, global, số lượng cố định hoặc mảng tên
+# min_workspaces = 10                                  # Số workspace tối thiểu
+# workspace_axis = "vertical"                          # Hướng chuyển workspace: vertical hoặc horizontal
+# cyclic_workspaces = true                             # Chuyển vòng giữa workspace đầu và cuối
+# layout.mode = "stacking"                             # scrolling, dwindle, master hoặc stacking
+# layout.scrolling.default_extent_fraction = 1.0       # Tỉ lệ kích thước cột mới trong scrolling

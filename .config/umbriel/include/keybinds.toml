@@ -1,32 +1,47 @@
 [keybinds]
-"Mod" = { action = "overview-toggle spread", repeat = false }
-"Mod+O" = { action = "overview-open", release = "overview-close", repeat = false }
 
-"Mod+Shift+Escape" = { action = "shortcuts-inhibit-toggle", allow_when_inhibited = true, repeat = false }
-"Alt+F4" = { action = 'spawn "$HOME/.config/umbriel/scripts/close"', repeat = false }
-"Mod+Alt+Q" = { action = "session-quit", repeat = false }
-
+## Applications
 "Mod+Return" = { action = "spawn blackbox-terminal", repeat = false }
 "Mod+E" = { action = "spawn nautilus", repeat = false }
 "Alt+P" = { action = "spawn hyprpicker -a", repeat = false }
+
+## SownteeShell
 "Alt+Space" = { action = 'spawn quickshell ipc -p "$HOME/Dotfiles/sownteeshell/shell.qml" call launcher toggle', repeat = false }
 "Mod+I" = { action = 'spawn quickshell ipc -p "$HOME/Dotfiles/sownteeshell/shell.qml" call settings toggle', repeat = false }
 "Mod+L" = { action = 'spawn quickshell ipc -p "$HOME/Dotfiles/sownteeshell/shell.qml" call lockscreen lock', repeat = false }
 "Mod+M" = { action = 'spawn quickshell ipc -p "$HOME/Dotfiles/sownteeshell/shell.qml" call wallpaper toggle', repeat = false }
 "Ctrl+Alt+R" = { action = 'spawn killall quickshell; "$HOME/Dotfiles/sownteeshell/run-sownteeshell" -d', repeat = false }
-"Mod+Shift+S" = { action = 'spawn quickshell ipc -p "$HOME/Dotfiles/sownteeshell/shell.qml" call capture screenshot', repeat = false }
+
 "Mod+Shift+R" = { action = 'spawn quickshell ipc -p "$HOME/Dotfiles/sownteeshell/shell.qml" call capture toggleRecording', repeat = false }
 
+## Umbriel screenshots
+"Mod+Shift+S" = { action = 'spawn quickshell ipc -p "$HOME/Dotfiles/sownteeshell/shell.qml" call capture screenshot', repeat = false }
+"Print" = { action = "screenshot-output", repeat = false }
+"Mod+Print" = { action = "screenshot-region", repeat = false }
+"Shift+Print" = { action = "screenshot-all", repeat = false }
+"Ctrl+Print" = { action = "screenshot-window", repeat = false }
+
+## Overview and session
+"Mod" = { action = "overview-toggle spread", repeat = false }
+"Mod+O" = { action = "overview-open", release = "overview-close", repeat = false }
+
+"Mod+Shift+Escape" = { action = "shortcuts-inhibit-toggle", allow_when_inhibited = true, repeat = false }
+
+"Mod+Alt+Q" = { action = "session-quit", repeat = false }
+
+## Audio and brightness
 "XF86AudioRaiseVolume" = { action = "spawn pactl set-sink-volume @DEFAULT_SINK@ +2%", allow_when_locked = true }
 "XF86AudioLowerVolume" = { action = "spawn pactl set-sink-volume @DEFAULT_SINK@ -2%", allow_when_locked = true }
 "XF86AudioMute" = { action = "spawn LAST=/tmp/mute_toggle_last_event; NOW=$(date +%s%3N); if [ ! -f $LAST ] || [ $((NOW - $(cat $LAST))) -ge 500 ]; then echo $NOW > $LAST; pactl set-sink-mute @DEFAULT_SINK@ toggle; fi", allow_when_locked = true, repeat = false }
+
 "Mod+XF86AudioRaiseVolume" = { action = "spawn pactl set-source-volume @DEFAULT_SOURCE@ +2%", allow_when_locked = true }
 "Mod+XF86AudioLowerVolume" = { action = "spawn pactl set-source-volume @DEFAULT_SOURCE@ -2%", allow_when_locked = true }
 "XF86AudioMicMute" = { action = "spawn wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle", allow_when_locked = true, repeat = false }
+
 "XF86MonBrightnessUp" = { action = "spawn brightnessctl s 5%+", allow_when_locked = true }
 "XF86MonBrightnessDown" = { action = "spawn brightnessctl s 5%-", allow_when_locked = true }
 
-# Workspaces
+## Switch workspaces
 "Mod+1" = { action = "workspace-switch --index 1", repeat = false }
 "Mod+2" = { action = "workspace-switch --index 2", repeat = false }
 "Mod+3" = { action = "workspace-switch --index 3", repeat = false }
@@ -37,6 +52,12 @@
 "Mod+8" = { action = "workspace-switch --index 8", repeat = false }
 "Mod+9" = { action = "workspace-switch --index 9", repeat = false }
 
+"Mod+Tab" = { action = "workspace-focus-last", repeat = false }
+
+"Mod+WheelDown" = { action = "workspace-next", cooldown_ms = 150 }
+"Mod+WheelUp" = { action = "workspace-previous", cooldown_ms = 150 }
+
+## Move to workspace
 "Mod+Shift+1" = { action = "column-move-to-workspace --index 1", repeat = false }
 "Mod+Shift+2" = { action = "column-move-to-workspace --index 2", repeat = false }
 "Mod+Shift+3" = { action = "column-move-to-workspace --index 3", repeat = false }
@@ -47,6 +68,10 @@
 "Mod+Shift+8" = { action = "column-move-to-workspace --index 8", repeat = false }
 "Mod+Shift+9" = { action = "column-move-to-workspace --index 9", repeat = false }
 
+"Mod+Ctrl+WheelDown" = { action = "column-move-to-workspace-next", cooldown_ms = 150 }
+"Mod+Ctrl+WheelUp" = { action = "column-move-to-workspace-previous", cooldown_ms = 150 }
+
+## Reorder workspaces
 "Mod+Ctrl+1" = { action = "workspace-swap --index 1", repeat = false }
 "Mod+Ctrl+2" = { action = "workspace-swap --index 2", repeat = false }
 "Mod+Ctrl+3" = { action = "workspace-swap --index 3", repeat = false }
@@ -57,16 +82,10 @@
 "Mod+Ctrl+8" = { action = "workspace-swap --index 8", repeat = false }
 "Mod+Ctrl+9" = { action = "workspace-swap --index 9", repeat = false }
 
-"Mod+Tab" = { action = "workspace-focus-last", repeat = false }
 "Mod+Ctrl+Down" = "workspace-move-down"
 "Mod+Ctrl+Up" = "workspace-move-up"
 
-"Mod+WheelDown" = { action = "workspace-next", cooldown_ms = 150 }
-"Mod+WheelUp" = { action = "workspace-previous", cooldown_ms = 150 }
-"Mod+Ctrl+WheelDown" = { action = "column-move-to-workspace-next", cooldown_ms = 150 }
-"Mod+Ctrl+WheelUp" = { action = "column-move-to-workspace-previous", cooldown_ms = 150 }
-
-# Focus and movement
+## Focus windows
 "Alt+1" = { action = 'spawn "$HOME/.config/umbriel/scripts/focus-app" 1', repeat = false }
 "Alt+2" = { action = 'spawn "$HOME/.config/umbriel/scripts/focus-app" 2', repeat = false }
 "Alt+3" = { action = 'spawn "$HOME/.config/umbriel/scripts/focus-app" 3', repeat = false }
@@ -85,6 +104,13 @@
 "Alt+Up" = "window-focus-up"
 "Alt+Right" = "window-focus-right"
 
+"Alt+WheelDown" = "window-focus-right"
+"Alt+WheelUp" = "window-focus-left"
+
+"Alt+Tab" = "window-switcher-hold"
+"Alt+Shift+Tab" = "window-switcher-hold reverse"
+
+## Move windows
 "Alt+Ctrl+Left" = "column-move-left"
 "Alt+Ctrl+Down" = "window-move-down"
 "Alt+Ctrl+Up" = "window-move-up"
@@ -93,15 +119,47 @@
 "Mod+Ctrl+J" = "window-move-or-workspace-down"
 "Mod+Ctrl+K" = "window-move-or-workspace-up"
 
-"Alt+WheelDown" = "window-focus-right"
-"Alt+WheelUp" = "window-focus-left"
 "Alt+Ctrl+WheelDown" = "column-move-right"
 "Alt+Ctrl+WheelUp" = "column-move-left"
 
-"Alt+Tab" = "window-focus-next"
-"Alt+Shift+Tab" = "window-focus-previous"
+## Window state
+"Alt+F4" = { action = 'spawn "$HOME/.config/umbriel/scripts/close"', repeat = false }
 
-# Monitor
+"Mod+P" = { action = "window-toggle-pinned", repeat = false }
+"Mod+Shift+F" = { action = "window-toggle-fullscreen", repeat = false }
+"Mod+Alt+F" = { action = "window-toggle-windowed-fullscreen", repeat = false }
+"Mod+Ctrl+F" = { action = "window-toggle-maximize", repeat = false }
+"Mod+F" = { action = "window-toggle-maximize-to-edges", repeat = false }
+
+"Mod+V" = { action = "window-toggle-floating", repeat = false }
+"Mod+Ctrl+V" = { action = "window-focus-switch-floating", repeat = false }
+
+## Tabs and columns
+"Mod+W" = { action = "column-toggle-tabbed", repeat = false }
+"Mod+Alt+Right" = "column-focus-tab-next"
+"Mod+Alt+Left" = "column-focus-tab-previous"
+
+"Mod+Period" = { action = "window-consume-from-right", repeat = false }
+"Mod+Comma" = { action = "window-consume-from-left", repeat = false }
+"Mod+Shift+Comma" = { action = "window-consume-left", repeat = false }
+"Mod+Shift+Period" = { action = "window-consume-right", repeat = false }
+"Mod+BracketLeft" = { action = "window-consume-or-expel-left", repeat = false }
+"Mod+BracketRight" = { action = "window-consume-or-expel-right", repeat = false }
+
+## Layout and sizing
+"Mod+Shift+V" = { action = "spawn $HOME/.config/umbriel/scripts/toggle-layout", repeat = false }
+
+"Mod+Alt+T" = { action = "layout-toggle-split", repeat = false }
+
+"Mod+C" = { action = "column-center", repeat = false }
+"Mod+R" = { action = "window-cycle-primary-extent", repeat = false }
+"Mod+Shift+A" = { action = "window-cycle-primary-extent-back", repeat = false }
+"Mod+Ctrl+Minus" = "window-modify-primary-extent -0.1"
+"Mod+Ctrl+Equal" = "window-modify-primary-extent +0.1"
+"Mod+Shift+Minus" = "window-modify-secondary-extent -0.1"
+"Mod+Shift+Equal" = "window-modify-secondary-extent +0.1"
+
+## Multiple monitors
 "Mod+Shift+Left" = "output-focus-left"
 "Mod+Shift+Down" = "output-focus-down"
 "Mod+Shift+Up" = "output-focus-up"
@@ -122,6 +180,7 @@
 "Mod+Alt+Shift+Page_Down" = { action = "workspace-swap-active-output-next", repeat = false }
 "Mod+Alt+Shift+Page_Up" = { action = "workspace-swap-active-output-previous", repeat = false }
 
+## Rotation and zoom
 "Mod+Ctrl+Left" = { action = 'spawn "$HOME/.local/bin/sownteeshell" display rotate left', repeat = false }
 "Mod+Ctrl+Right" = { action = 'spawn "$HOME/.local/bin/sownteeshell" display rotate right', repeat = false }
 "Mod+Ctrl+Alt+Up" = { action = 'spawn "$HOME/.local/bin/sownteeshell" display rotate normal', repeat = false }
@@ -130,46 +189,28 @@
 "Mod+Minus" = { action = "zoom-out", repeat = false }
 "Mod+0" = { action = "zoom-reset", repeat = false }
 
-# Window state and layout
-"Mod+W" = { action = "column-toggle-tabbed", repeat = false }
-"Mod+Alt+Right" = "column-focus-tab-next"
-"Mod+Alt+Left" = "column-focus-tab-previous"
-
-"Mod+Period" = { action = "window-consume-from-right", repeat = false }
-"Mod+Comma" = { action = "window-consume-from-left", repeat = false }
-"Mod+Shift+Comma" = { action = "window-consume-left", repeat = false }
-"Mod+Shift+Period" = { action = "window-consume-right", repeat = false }
-"Mod+BracketLeft" = { action = "window-consume-or-expel-left", repeat = false }
-"Mod+BracketRight" = { action = "window-consume-or-expel-right", repeat = false }
-
-"Mod+P" = { action = "window-toggle-pinned", repeat = false }
-"Mod+Shift+F" = { action = "window-toggle-fullscreen", repeat = false }
-"Mod+Alt+F" = { action = "window-toggle-windowed-fullscreen", repeat = false }
-"Mod+Ctrl+F" = { action = "window-toggle-maximize", repeat = false }
-"Mod+F" = { action = "window-toggle-maximize-to-edges", repeat = false }
-
-"Mod+V" = { action = "window-toggle-floating", repeat = false }
-"Mod+Ctrl+V" = { action = "window-focus-switch-floating", repeat = false }
-"Mod+Shift+V" = { action = "spawn $HOME/.config/umbriel/scripts/toggle-layout", repeat = false }
-
-"Mod+C" = { action = "column-center", repeat = false }
-"Mod+R" = { action = "window-cycle-primary-extent", repeat = false }
-"Mod+Shift+A" = { action = "window-cycle-primary-extent-back", repeat = false }
-"Mod+Ctrl+Minus" = "window-modify-primary-extent -0.1"
-"Mod+Ctrl+Equal" = "window-modify-primary-extent +0.1"
-"Mod+Shift+Minus" = "window-modify-secondary-extent -0.1"
-"Mod+Shift+Equal" = "window-modify-secondary-extent +0.1"
-
-# Dwinle
-"Mod+Alt+T" = { action = "layout-toggle-split", repeat = false }
-
-# Stacking
-# "Mod+Ctrl+M" = { action = "workspace-arrange master", repeat = false }
-# "Mod+Ctrl+D" = { action = "workspace-arrange dwindle", repeat = false }
-# "Mod+Ctrl+G" = { action = "workspace-arrange scrolling", repeat = false }
-
-# Scratchpad
+## Scratchpad
 "Mod+Shift+Space" = { action = "scratchpad-toggle main", repeat = false }
 "Mod+Ctrl+Space" = { action = "window-move-to-scratchpad main", repeat = false }
 "Mod+Alt+Space" = { action = "window-restore-from-scratchpad main", repeat = false }
 "Mod+S" = { action = "scratchpad-window-cycle main", repeat = false }
+
+#  _____  __  __     _     __  __   ____    _      _____
+# | ____| \ \/ /    / \   |  \/  | |  _ \  | |    | ____|
+# |  _|    \  /    / _ \  | |\/| | | |_) | | |    |  _|
+# | |___   /  \   / ___ \ | |  | | |  __/  | |___ | |___
+# |_____| /_/\_\ /_/   \_\|_|  |_| |_|     |_____||_____|
+
+# # Mẫu phím tắt: chép các phím cần dùng vào nhóm phù hợp trong [keybinds].
+# "Mod+Ctrl+M" = { action = "workspace-arrange master", repeat = false }
+# "Mod+Ctrl+D" = { action = "workspace-arrange dwindle", repeat = false }
+# "Mod+Ctrl+G" = { action = "workspace-arrange scrolling", repeat = false }
+
+# "Mod+Z" = { action = "submap zoom", repeat = false }                      # Bật cả nhóm mẫu này: nhấn Mod+Z rồi thả Mod để chọn thao tác
+# "submap[zoom],Equal" = { action = "zoom-in", submap = "reset" }           # Phóng to một nấc rồi thoát chế độ zoom
+# "submap[zoom],Minus" = { action = "zoom-out", submap = "reset" }          # Thu nhỏ một nấc rồi thoát
+# "submap[zoom],Escape" = "submap reset"                                    # Hủy mà không đổi mức zoom; không chiếm Escape ngoài submap
+
+# [global_shortcuts."org.example.App"]                                     # Thay bằng ID ứng dụng đã đăng ký phím tắt qua portal, không phải lệnh mở app
+# "push-to-talk" = "Mod+Shift+M"                                           # Dùng đúng ID phím tắt của ứng dụng; ID mới vẫn cần được phê duyệt
+# "toggle-overlay" = ""                                                    # Chuỗi rỗng tắt phím tắt đã đăng ký

@@ -2,27 +2,56 @@
 back_and_forth = false
 empty_above = false
 skip_empty = false
-# cross_output_switch = "focus"
+cross_output_switch = "focus"
 
-# [[workspace]]
-# index = 4                                                              # Vị trí workspace, đếm từ 1
+#  _____  __  __     _     __  __   ____    _      _____
+# | ____| \ \/ /    / \   |  \/  | |  _ \  | |    | ____|
+# |  _|    \  /    / _ \  | |\/| | | |_) | | |    |  _|
+# | |___   /  \   / ___ \ | |  | | |  __/  | |___ | |___
+# |_____| /_/\_\ /_/   \_\|_|  |_| |_|     |_____||_____|
+
+# [[workspace]]                                                          # Chọn một cách xác định workspace bên dưới, sau đó chọn các tùy chọn layout.
+# index = 4                                                              # Theo vị trí: đếm từ 1
+# output = "DP-1"                                                        # Giới hạn theo màn hình nếu dùng index
+
+# # Theo tên: thay index và output bằng nhóm này, không dùng cả hai cách.
+# # name = "STATS"                                                       # Tên duy nhất trong phiên
+# # home_output = "DP-1"                                                 # Màn hình gốc của workspace có tên
+# # persistent = true                                                    # Giữ workspace khi trống; false tạo khi cần và dọn sau khi rời
+# # order = 10                                                           # Thứ tự workspace có tên trên màn hình
+
+# # Bố trí chung
+# layout.mode = "dwindle"                                                # Kiểu bố trí: scrolling, dwindle, master hoặc stacking
+# layout.gap = 0                                                         # Khoảng cách giữa các cửa sổ, pixel logic
 # layout.client_maximize = "column"                                      # Nút phóng to của ứng dụng tiled: column lấp cột, edges lấp vùng làm việc; ghi đè riêng workspace này
+# layout.extent_presets = [0.3333333333333333, 0.5, 0.6666666666666666]  # Các mức tỉ lệ kích thước để luân phiên; 0.5 tương ứng nửa viewport
+# layout.new_exits_fullscreen = []                                       # Loại cửa sổ mới làm thoát fullscreen: tiled/floating/pinned/all; [] không loại nào
+
+# # Dwindle, master và scrolling
 # layout.dwindle.new_toward_cursor = false                               # Chọn phía đặt cửa sổ mới theo vị trí con trỏ; ghi đè riêng workspace này
 # layout.dwindle.preserve_split = false                                  # Giữ hướng chia hiện tại khi thay đổi bố trí dwindle; ghi đè riêng workspace này
-# layout.extent_presets = [0.3333333333333333, 0.5, 0.6666666666666666]  # Các mức tỉ lệ kích thước để luân phiên; 0.5 tương ứng nửa viewport; ghi đè riêng workspace này
-# layout.gap = 0                                                         # Khoảng cách giữa các cửa sổ, pixel logic; ghi đè riêng workspace này
 # layout.master.default_width_fraction = 0.55                            # Tỉ lệ bề rộng khu vực master; ghi đè riêng workspace này
 # layout.master.new_becomes_master = false                               # Đưa cửa sổ mới vào khu vực master; ghi đè riêng workspace này
 # layout.master.new_on_top = true                                        # Đặt cửa sổ mới lên đầu nhóm cửa sổ phụ; ghi đè riêng workspace này
 # layout.master.position = "left"                                        # Vị trí khu vực master: left, right hoặc center; ghi đè riêng workspace này
-# layout.mode = "dwindle"                                                # Kiểu bố trí: scrolling, dwindle, master hoặc stacking; ghi đè riêng workspace này
-# layout.new_exits_fullscreen = []                                       # Loại cửa sổ mới làm thoát fullscreen: tiled/floating/pinned/all; [] không loại nào; ghi đè riêng workspace này
 # layout.scrolling.center_focused = "always"                             # Căn giữa cửa sổ focus: never, always hoặc on_overflow; ghi đè riêng workspace này
 # layout.scrolling.center_on_overview_select = false                     # Căn giữa cột được chọn khi đóng overview; ghi đè riêng workspace này
 # layout.scrolling.center_underfull_strip = true                         # Căn giữa dải cửa sổ khi dải nhỏ hơn viewport; ghi đè riêng workspace này
 # layout.scrolling.default_extent_fraction = 0.667                       # Kích thước cột mới theo tỉ lệ viewport; chỉ ảnh hưởng cột tạo sau đó; ghi đè riêng workspace này
-# layout.stacking.drop_zones = true                                      # Bật vùng thả sát mép/góc để sắp cửa sổ trong stacking; ghi đè riêng workspace này
-# layout.struts.bottom = 0                                               # Chừa khoảng trống ở mép dưới vùng bố trí, pixel logic; ghi đè riêng workspace này
+
+# # Vùng thả trong stacking
+# layout.stacking.drop_zones = true                                      # Bật vùng thả sát mép/góc để sắp cửa sổ trong stacking
+# layout.stacking.drop_zone_actions.left = "region"                      # Khi layout.mode là stacking: thả sát mép trái để chiếm nửa trái
+# layout.stacking.drop_zone_actions.right = "region"                     # Mép phải: chiếm nửa phải
+# layout.stacking.drop_zone_actions.top = "maximize"                     # Mép trên: phóng to cửa sổ thay vì chiếm nửa trên
+# layout.stacking.drop_zone_actions.bottom = "none"                      # Mép dưới: tắt riêng vùng thả này
+# layout.stacking.drop_zone_actions.top_left = "region"                  # Góc trên trái: chiếm một phần tư vùng làm việc
+# layout.stacking.drop_zone_actions.top_right = "region"                 # Góc trên phải
+# layout.stacking.drop_zone_actions.bottom_left = "region"               # Góc dưới trái
+# layout.stacking.drop_zone_actions.bottom_right = "region"              # Góc dưới phải
+
+# # Khoảng chừa và tab
+# layout.struts.bottom = 0                                               # Chừa khoảng trống ở mép dưới vùng bố trí, pixel logic
 # layout.struts.left = 0                                                 # Chừa khoảng trống ở mép trái vùng bố trí, pixel logic; ghi đè riêng workspace này
 # layout.struts.right = 0                                                # Chừa khoảng trống ở mép phải vùng bố trí, pixel logic; ghi đè riêng workspace này
 # layout.struts.top = 24                                                 # Chừa khoảng trống ở mép trên vùng bố trí, pixel logic; ghi đè riêng workspace này
@@ -31,10 +60,3 @@ skip_empty = false
 # layout.tabs.new_tab_position = "end"                                   # Vị trí tab mới: after_active hoặc end; ghi đè riêng workspace này
 # layout.tabs.scroll_switches_tabs = true                                # Lăn chuột trên thanh tab để chuyển tab; ghi đè riêng workspace này
 # layout.tabs.wrap_focus = true                                          # Chuyển tiếp ở tab cuối sẽ quay về tab đầu và ngược lại; ghi đè riêng workspace này
-# output = "DP-1"                                                        # Giới hạn quy tắc index theo màn hình; không dùng với name
-
-# [[workspace]]
-# name = "STATS"                                                         # Tên duy nhất trong phiên; không dùng index trong cùng mục
-# home_output = "DP-1"                                                   # Màn hình gốc của workspace có tên
-# persistent = true                                                     # Giữ workspace khi trống; false tạo khi cần và dọn sau khi rời
-# order = 10                                                             # Thứ tự workspace có tên trên màn hình

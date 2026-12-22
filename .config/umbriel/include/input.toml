@@ -1,5 +1,5 @@
 [input]
-# x11_input_allow = false                                                   # true cho mọi app X11 điều khiển chuột/phím không hỏi; nên giữ false
+x11_input_allow = false
 client_window_drag = true
 middle_click_paste = true
 mod_right_double_click = "none"
@@ -7,14 +7,14 @@ window_drag_toggle = "pinned"
 tiled_edge_resize = true
 
 [input.keyboard]
-# layout = ""
-# model = ""
-# options = ""
-# repeat_delay = 600
-# repeat_rate = 25
-# track_layout = "global"
-# variant = ""
 numlock_toggle = true
+layout = ""
+model = ""
+variant = ""
+options = ""
+repeat_delay = 600
+repeat_rate = 25
+track_layout = "global"
 
 [input.mouse]
 sensitivity = 0.1
@@ -81,25 +81,35 @@ delay_ms = 100
 max_speed = 3000.0
 trigger_zone = 30
 
-# [[input.device]]                                     # Ghi đè cho từng thiết bị có tên khớp chính xác
+#  _____  __  __     _     __  __   ____    _      _____
+# | ____| \ \/ /    / \   |  \/  | |  _ \  | |    | ____|
+# |  _|    \  /    / _ \  | |\/| | | |_) | | |    |  _|
+# | |___   /  \   / ___ \ | |  | | |  __/  | |___ | |___
+# |_____| /_/\_\ /_/   \_\|_|  |_| |_|     |_____||_____|
+
+# [[input.device]]                                     # Bỏ # ở tiêu đề, name và các tùy chọn phù hợp với thiết bị.
+# name = "Acme Controller Touchpad"                    # Tên thiết bị cần khớp chính xác, phân biệt hoa thường
+# enabled = true                                       # Bật thiết bị, false để tắt
+
+# # Chuột và touchpad
 # accel_profile = "flat"                               # Kiểu tăng tốc con trỏ: flat đều tốc, adaptive theo tốc độ, hoặc đường cong custom
 # click_method = "clickfinger"                         # Cách nhận nút khi nhấn touchpad: clickfinger theo số ngón hoặc button_areas theo vùng
 # disable_while_typing = false                         # Tạm vô hiệu touchpad trong lúc gõ bàn phím
-# drag_lock = "off"                                    # Chính sách giữ thao tác kéo khi nhấc ngón; off tắt giữ kéo
-# enabled = false                                      # Bật thiết bị/nhóm thiết bị này
-# layout = "us"                                        # Bố cục bàn phím XKB, ví dụ us; nhiều layout ngăn bằng dấu phẩy
+# drag_lock = "off"                                    # Giữ thao tác kéo khi nhấc ngón: off, timeout hoặc sticky
 # left_handed = false
-# model = "pc104angle"                                 # Mẫu phần cứng bàn phím XKB
-# name = "Acme Controller Touchpad"                    # Tên thiết bị cần khớp chính xác, phân biệt hoa thường
 # natural_scroll = false                               # Cuộn tự nhiên, đảo chiều so với cuộn truyền thống
-# options = "REPLACE_ME"                               # Các tuỳ chọn XKB; thay REPLACE_ME trước khi dùng
-# repeat_delay = 250                                   # Độ trễ trước khi phím bắt đầu lặp, tính bằng ms
-# repeat_rate = 40                                     # Số lần lặp phím mỗi giây; 0 tắt lặp
 # scroll_button = "MouseLeft"                          # Giữ nút chuột này và di chuyển để cuộn
 # scroll_button_lock = false                           # Bấm để bật/tắt chế độ cuộn thay vì phải giữ nút
-# scroll_method = "edge"                               # Cách cuộn: two_finger, edge hoặc on_button_down tùy thiết bị
+# scroll_method = "edge"                               # Cách cuộn: two_finger, edge hoặc none
 # sensitivity = 0.0                                    # Độ nhạy con trỏ từ -1 đến 1; số lớn hơn di chuyển nhanh hơn
 # tap = true                                           # Chạm nhẹ touchpad để nhấp chuột
 # tap_and_drag = false                                 # Chạm rồi giữ/kéo ngón để kéo đối tượng
 # tap_button_map = "left_right_middle"                 # Ánh xạ chạm 1/2/3 ngón sang nút chuột theo thứ tự tên
+
+# # Bàn phím
+# layout = "us"                                        # Bố cục bàn phím XKB, ví dụ us; nhiều layout ngăn bằng dấu phẩy
+# model = "pc104angle"                                 # Mẫu phần cứng bàn phím XKB
 # variant = "colemak_dh"                               # Biến thể layout bàn phím XKB, ví dụ colemak_dh
+# options = ""                                         # Các tùy chọn XKB, để trống nếu không dùng
+# repeat_delay = 250                                   # Độ trễ trước khi phím bắt đầu lặp, tính bằng ms
+# repeat_rate = 40                                     # Số lần lặp phím mỗi giây; 0 tắt lặp
